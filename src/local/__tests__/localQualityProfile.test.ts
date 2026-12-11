@@ -139,6 +139,7 @@ describe('optional local quality profile', () => {
     };
     let values: EmbeddingChunk[] = [{ ...chunk('1', 'firstAlpha'), embedding: fakeVector as any }];
     const mock = {
+      getPackedQualityProject: async () => undefined,
       getProjectEmbeddings: async () => values,
       searchSimilarEmbeddings: async () => [],
     };

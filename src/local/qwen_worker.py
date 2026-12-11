@@ -157,6 +157,9 @@ def pack(request):
                 included.add(chunk_index)
                 used.update((chunk['file'], n) for n, _ in run)
     envelope['metadata']['deferredLocations'] = len(request['chunks']) - len(included)
+    if os.environ.get('AMBIANCE_QWEN_REFILL') == '1':
+        from packet_refill import refill
+        return refill(envelope, request, enc, included)
     return envelope
 
 

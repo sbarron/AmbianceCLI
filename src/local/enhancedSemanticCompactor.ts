@@ -17,6 +17,7 @@ import { logger } from '../utils/logger';
 import { LocalEmbeddingGenerator, GenerationOptions } from './embeddingGenerator';
 import { LocalEmbeddingStorage, SimilarChunk } from './embeddingStorage';
 import { semanticCompactor } from '../core/compactor/semanticCompactor';
+import { packedSearch } from './packedQualityIndex';
 import { ProjectIdentifier } from './projectIdentifier';
 import { openaiService } from '../core/openaiService';
 import { compileExcludePatterns, isExcludedPath } from '../tools/utils/toolHelpers';
@@ -28,6 +29,7 @@ export interface EnhancedContextOptions {
   taskType?: 'debug' | 'implement' | 'understand' | 'refactor';
   format?: 'xml' | 'structured' | 'compact' | 'enhanced';
   excludePatterns?: string[];
+  focusFiles?: string[];
 
   // Embedding options
   useEmbeddings?: boolean;
@@ -436,12 +438,28 @@ Try using a more specific directory or check the project path.`;
     const similarityThreshold = options.embeddingSimilarityThreshold || 0.1; // Lower threshold for better recall
 
     // Search for similar chunks (get more than we need to see what's available)
-    const allSimilarChunks = await this.embeddingStorage.searchSimilarEmbeddings(
-      actualProjectId,
-      queryEmbedding,
-      Math.max(options.maxSimilarChunks || 10, 20), // Get more chunks to analyze
-      0.0 // Get all chunks above 0 similarity first
-    );
+    const limit = Math.max(options.maxSimilarChunks || 10, 20);
+    const packed = await this.embeddingStorage.getPackedQualityProject(actualProjectId);
+    let allSimilarChunks: SimilarChunk[];
+    if (packed) {
+      const excludes = compileExcludePatterns(options.excludePatterns);
+      const focusPaths = options.focusFiles?.map(focus => focus.replace(/\\/g, '/'));
+      const eligible = packed.chunks.filter(chunk => {
+        const file = chunk.filePath.replace(/\\/g, '/');
+        return (
+          !isExcludedPath(file, excludes) &&
+          (!focusPaths?.length || focusPaths.some(focus => file.includes(focus)))
+        );
+      });
+      allSimilarChunks = packedSearch(packed, queryEmbedding, eligible, limit, 0);
+    } else {
+      allSimilarChunks = await this.embeddingStorage.searchSimilarEmbeddings(
+        actualProjectId,
+        queryEmbedding,
+        limit,
+        0
+      );
+    }
 
     logger.info('🔍 Raw similarity search results', {
       query: options.query,

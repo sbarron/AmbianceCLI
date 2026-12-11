@@ -1,6 +1,6 @@
 {
   "name": "@jackjackstudios/ambiance-cli",
-  "version": "0.7.0",
+  "version": "0.8.0-rc.1",
   "description": "Verified, token-budgeted project evidence for coding agents",
   "main": "dist/src/cli.js",
   "types": "dist/src/cli.d.ts",
@@ -158,5 +158,8 @@
         "dist/src/runtime/api.d.ts"
       ]
     }
+  },
+  "optionalDependencies": {
+    "@jackjackstudios/ambiance-vector": "0.5.0"
   }
 }

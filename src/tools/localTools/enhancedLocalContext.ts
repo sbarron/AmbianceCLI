@@ -30,6 +30,8 @@ export interface LocalContextRequest {
   astQueries?: AstQuery[];
   attackPlan?: 'auto' | 'init-read-write' | 'api-route' | 'error-driven' | 'auth';
   excludePatterns?: string[];
+  /** Restrict structural and semantic candidates before ranking and snippet selection. */
+  focusFiles?: string[];
   /** Pre-computed embedding similarity scores per file path (max similarity 0-1) */
   embeddingScores?: Map<string, number>;
   /** Ranked embedding chunks retained with their source locations and symbols. */
@@ -450,10 +452,14 @@ export async function localContext(req: LocalContextRequest): Promise<LocalConte
     const customExcludePatterns = request.excludePatterns || [];
     const allExcludePatterns = [...UNIVERSAL_NEGATIVES, ...customExcludePatterns];
     const excludeMatchers = compileExcludePatterns(allExcludePatterns);
-
-    const filteredFiles = prioritizedFiles.filter(
-      file => !isExcludedPath(file.relPath, excludeMatchers)
-    );
+    const focusPaths = (request.focusFiles || []).map(file => file.replace(/\\/g, '/'));
+    const filteredFiles = prioritizedFiles.filter(file => {
+      const relative = file.relPath.replace(/\\/g, '/');
+      return (
+        !isExcludedPath(relative, excludeMatchers) &&
+        (!focusPaths.length || focusPaths.some(focus => relative.includes(focus)))
+      );
+    });
 
     // 4. Run exact symbol queries across the full filtered file set before broader capped AST search.
     const exactSymbolQueries = dslQueries.filter(

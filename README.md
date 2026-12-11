@@ -8,7 +8,11 @@ Ask a code question and get ranked source locations, key symbols, and configurat
 
 ![ambiance context demo](https://raw.githubusercontent.com/sbarron/AmbianceCLI/master/demo/context-scenario-c-demo.gif)
 
-## What's new in 0.7.0
+## What's new in 0.8.0-rc.1
+
+Qwen searches compatible SQLite indexes with Ambiance Vector 0.5.0 by default on Node 22.12 and newer. Existing indexes open directly. Set `AMBIANCE_QWEN_SEARCH=legacy` to select the previous scorer. Earlier supported Node versions use it automatically.
+
+## Earlier 0.7.0 update
 
 This release adds multi-term discovery, batched searches and reads, reusable
 source references, and numbered source for AI advice. Discovery starts with
@@ -19,7 +23,7 @@ reports when it falls back to lexical search.
 
 Ambiance CLI uses its lightweight MiniLM local profile by default. For larger
 codebases, try **Qwen3-Embedding-0.6B plus BM25** when you need to find
-behavior across modules using issue wording. Ambiance MCP 0.4.0 uses
+behavior across modules using issue wording. Ambiance MCP uses
 this profile by default for semantic context.
 
 Prepare Python, PyTorch and the local model
@@ -169,7 +173,7 @@ MCP remains available as a compatibility path, but CLI is now the primary interf
 
 - Bridge command: `ambiance migrate mcp-map --json`
 
-MCP 0.4.0 uses this package's supported `@jackjackstudios/ambiance-cli/runtime` export.
+MCP uses this package's supported `@jackjackstudios/ambiance-cli/runtime` export.
 Retrieval and index improvements belong here; MCP owns protocol schemas and response limits.
 See the [paired MCP evaluation](https://github.com/sbarron/AmbianceCLI/blob/master/docs/mcp-interface-evaluation-2026-11-15.md) for
 retrieval parity, local embedding maintenance, and the bounded interface-choice pilot.

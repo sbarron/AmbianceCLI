@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import Database from 'better-sqlite3';
+import { readPackedProject, packedSearch, supportsPackedSearch } from './packedQualityIndex';
 import { logger } from '../utils/logger';
 import { getLocalRetrievalProfile } from './localRetrievalProfile';
 
@@ -1010,6 +1011,16 @@ export class LocalEmbeddingStorage {
     })();
   }
 
+  async getPackedQualityProject(projectId: string) {
+    const profile = getLocalRetrievalProfile();
+    const backend = process.env.AMBIANCE_QWEN_SEARCH ?? 'vector';
+    if (!profile || backend !== 'vector' || !supportsPackedSearch()) return;
+    await this.initializeDatabase();
+    // An uncommitted writer must see its own rows through the original connection.
+    if (this.db?.inTransaction) return;
+    return readPackedProject(this.dbPath, projectId, profile.provider, row => this.rowToSource(row));
+  }
+
   async getProjectEmbeddings(projectId: string): Promise<EmbeddingChunk[]> {
     if (!this.initialized) {
       await this.initializeDatabase();
@@ -1320,6 +1331,12 @@ export class LocalEmbeddingStorage {
     similarityThreshold: number = 0.2,
     preloadedChunks?: EmbeddingChunk[]
   ): Promise<SimilarChunk[]> {
+    if (!preloadedChunks) {
+      const packed = await this.getPackedQualityProject(projectId);
+      if (packed) {
+        return packedSearch(packed, queryEmbedding, packed.chunks, limit, similarityThreshold);
+      }
+    }
     const allEmbeddings = preloadedChunks ?? (await this.getProjectEmbeddings(projectId));
     if (preloadedChunks?.some(chunk => chunk.projectId !== projectId)) {
       throw new Error('Preloaded embeddings belong to another project');
@@ -1487,6 +1504,10 @@ export class LocalEmbeddingStorage {
       embedding = JSON.parse(embeddingBuffer.toString()) as number[];
     }
 
+    return { ...this.rowToSource(row), embedding };
+  }
+
+  private rowToSource(row: any): Omit<EmbeddingChunk, 'embedding'> {
     const symbols = row.metadata_symbols ? JSON.parse(row.metadata_symbols) : undefined;
 
     return {
@@ -1496,7 +1517,6 @@ export class LocalEmbeddingStorage {
       filePath: row.file_path,
       chunkIndex: row.chunk_index,
       content: row.content,
-      embedding,
       metadata: {
         type: row.metadata_type,
         language: row.metadata_language,

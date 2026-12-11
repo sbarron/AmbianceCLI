@@ -374,6 +374,7 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
           maxTokens,
           query,
           taskType,
+          focusFiles,
           format: 'structured', // Always use structured for AI processing
           excludePatterns,
           useEmbeddings: true,
@@ -715,6 +716,7 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
           maxSimilarChunks,
           generateEmbeddingsIfMissing: false,
           excludePatterns,
+          focusFiles,
           semanticMatches,
           astQueries: symbolNames.map((name: string) => ({ kind: 'symbol' as const, name })),
         });
@@ -722,6 +724,15 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
           if (!snippet.start || !snippet.end || !snippet.snippet.trim()) continue;
           const normalizedPath = snippet.file.replace(/\\/g, '/');
           if (isExcludedPath(normalizedPath, excludeRegexes)) continue;
+          if (
+            sourceEvidence.some(
+              item =>
+                item.path === normalizedPath &&
+                item.startLine === snippet.start &&
+                item.endLine === snippet.end
+            )
+          )
+            continue;
           if (
             focusFiles.length &&
             !focusFiles.some((focus: string) => normalizedPath.includes(focus.replace(/\\/g, '/')))

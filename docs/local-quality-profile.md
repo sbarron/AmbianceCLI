@@ -68,3 +68,11 @@ After changing server settings, reconnect your client.
 - For JSON context, `--max-tokens` applies to the full response, including
   metadata, source locations and numbered lines. Use a larger budget when
   several files are needed.
+
+## Packed search and rollback
+
+On Node 22.12 and newer, the Qwen profile uses Ambiance Vector 0.5.0 to search existing 512-dimensional, seed-42 turbo4 SQLite rows. The CLI and MCP share this default. Node 22.0–22.11 and installations that omit the optional Vector dependency use the original scorer. To select that scorer explicitly, set `AMBIANCE_QWEN_SEARCH=legacy` and restart the CLI or MCP process.
+
+The reader caches one project in memory and checks SQLite for committed changes before each search. It searches existing indexes without migration. Vector computes cosine against the reconstructed direction, so near-ties and score thresholds can select different source lines.
+
+Set `AMBIANCE_QWEN_REFILL=1` to try merging adjacent excerpts and filling the remaining response budget with additional source lines. Leave it unset for the standard packing behavior. This setting is independent of the search backend.

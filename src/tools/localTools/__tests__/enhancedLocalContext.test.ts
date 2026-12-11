@@ -667,6 +667,25 @@ describe('Enhanced Local Context - Integration Tests', () => {
   });
 });
 
+describe('Focused source selection', () => {
+  it('ranks eligible files before applying the target limit', async () => {
+    const request: LocalContextRequest = {
+      projectPath: FIXTURE_PROJECT_PATH,
+      query: 'database initialization and queryRecords with authenticateUser middleware',
+      astQueries: [{ kind: 'symbol', name: 'authenticateUser' }],
+      maxSimilarChunks: 1,
+      maxTokens: 2000,
+      focusFiles: ['src\\auth\\middleware.ts'],
+      useProjectHintsCache: false,
+    };
+    const result = await localContext(request);
+    expect(result.miniBundle.length).toBeGreaterThan(0);
+    expect(result.miniBundle.every(item => item.file.replace(/\\/g, '/') === 'src/auth/middleware.ts')).toBe(true);
+    const excluded = await localContext({ ...request, excludePatterns: ['**/auth/**'] });
+    expect(excluded.miniBundle).toEqual([]);
+  });
+});
+
 // ===== GOLDEN TESTS =====
 
 describe('Enhanced Local Context - Golden Tests', () => {
