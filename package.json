@@ -1,6 +1,6 @@
 {
   "name": "@jackjackstudios/ambiance-cli",
-  "version": "0.8.0-rc.1",
+  "version": "0.8.0-rc.4",
   "description": "Verified, token-budgeted project evidence for coding agents",
   "main": "dist/src/cli.js",
   "types": "dist/src/cli.d.ts",
@@ -42,12 +42,17 @@
     "node": ">=22.0.0",
     "npm": ">=8.0.0"
   },
+  "workspaces": [
+    "tools/security/deepmerge-safe"
+  ],
   "overrides": {
     "adm-zip": "^0.6.1",
     "follow-redirects": "^1.16.3",
     "minimatch@>=7.0.0 <12": "$minimatch",
     "glob@>=9.0.0 <15": "^14.0.6",
-    "deepmerge": "$deepmerge"
+    "jest-config": {
+      "deepmerge": "$deepmerge"
+    }
   },
   "scripts": {
     "start": "node dist/src/cli.js --help",
@@ -102,9 +107,9 @@
     "@babel/parser": "^7.28.0",
     "@babel/traverse": "^7.28.0",
     "@babel/types": "^7.28.2",
+    "@huggingface/transformers": "^4.3.1",
     "@types/babel__traverse": "^7.28.0",
     "@types/uuid": "^10.0.0",
-    "@huggingface/transformers": "^4.3.1",
     "axios": "^1.20.0",
     "better-sqlite3": "^12.4.1",
     "clipboardy": "^5.3.1",
@@ -130,6 +135,8 @@
     "@types/sqlite3": "^3.1.8",
     "@typescript-eslint/eslint-plugin": "^8.40.0",
     "@typescript-eslint/parser": "^8.40.0",
+    "deepmerge": "4.3.1-ambiance.1",
+    "esbuild": "0.25.12",
     "eslint": "^9.33.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.4",
@@ -138,8 +145,7 @@
     "rimraf": "^6.0.1",
     "ts-jest": "^29.4.4",
     "ts-node": "^10.9.2",
-    "typescript": "^5.1.3",
-    "deepmerge": "file:./tools/security/deepmerge-safe"
+    "typescript": "^5.1.3"
   },
   "exports": {
     ".": {

@@ -23,8 +23,10 @@ import {
 } from '../../tools/localTools/systemMapComposer';
 import { validateAndResolvePath } from '../utils/pathUtils';
 import * as path from 'path';
+import type { PreparedQuery } from '../../local/embeddingGenerator';
 import { contextRequestKey } from './requestKey';
 import { getLocalRetrievalProfile } from '../../local/localRetrievalProfile';
+import { prepareSymbolQuery } from '../../local/symbolQuery';
 import type {
   LocalContextResponse,
   SemanticChunkMatch,
@@ -58,7 +60,7 @@ export async function handleSemanticCompact(args: any): Promise<any> {
     try {
       const {
         // New enhanced parameters
-        query,
+        query: originalQuery,
         taskType = 'understand',
         maxSimilarChunks = 20,
         maxTokens = 3000,
@@ -82,6 +84,10 @@ export async function handleSemanticCompact(args: any): Promise<any> {
         showmetadata = false,
       } = args;
 
+      if (args.queryMode !== undefined && !['auto', 'verbatim'].includes(args.queryMode))
+        throw new Error('queryMode must be auto or verbatim.');
+      const prepared = prepareSymbolQuery(originalQuery, args.queryMode);
+      const query = !folderPath && format !== 'system-map' ? prepared.text : originalQuery;
       const excludeRegexes = compileExcludePatterns(excludePatterns);
       if (
         getLocalRetrievalProfile() &&
@@ -131,6 +137,7 @@ export async function handleSemanticCompact(args: any): Promise<any> {
         updated: false,
       };
 
+      let preparedQuery: PreparedQuery | undefined;
       let lifecycleStorage: any;
       if (embeddingsEnabled) {
         try {
@@ -184,6 +191,10 @@ export async function handleSemanticCompact(args: any): Promise<any> {
                 forced: autoSync,
               });
 
+              if (query && !folderPath && getLocalRetrievalProfile()) {
+                const { embeddingGenerator } = await import('../../local/embeddingGenerator');
+                preparedQuery = embeddingGenerator.prepareQualityQuery(query);
+              }
               const syncResult = await checkStaleFiles({
                 projectPath: resolvedProjectPath,
                 autoUpdate: true,
@@ -253,7 +264,14 @@ export async function handleSemanticCompact(args: any): Promise<any> {
       // ──────────────────────────────────────────────────────────────────
       if (query && !folderPath && embeddingsEnabled && getLocalRetrievalProfile()) {
         const { localQualityContext } = await import('./localQualityContext');
-        return await localQualityContext(resolvedProjectPath, query, maxTokens, excludePatterns);
+        return await localQualityContext(
+          resolvedProjectPath,
+          query,
+          maxTokens,
+          excludePatterns,
+          preparedQuery,
+          prepared.symbols
+        );
       }
 
       if (query && !folderPath) {
@@ -395,7 +413,7 @@ export async function handleSemanticCompact(args: any): Promise<any> {
           if (enhancedResult.success) {
             const content = formatEnhancedContextOutput(
               enhancedResult,
-              query,
+              originalQuery,
               maxTokens,
               format,
               resolvedProjectPath

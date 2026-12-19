@@ -22,6 +22,12 @@ const specification = {
 const identity = JSON.stringify(specification);
 const fingerprint = crypto.createHash('sha256').update(identity).digest('hex').slice(0, 16);
 
+// Search choice does not affect the document codec or the index identity.
+export function qwenSearchBackend() {
+  const choice = process.env.AMBIANCE_QWEN_SEARCH;
+  return choice === 'vector' || choice === 'bounded' ? choice : 'legacy';
+}
+
 export function getLocalRetrievalProfile() {
   const selected = process.env.AMBIANCE_LOCAL_PROFILE?.trim().toLowerCase();
   if (!selected || selected === 'default') return undefined;

@@ -93,6 +93,8 @@ test('packed BLOBs preserve eligibility, ties, cutoffs, committed state and lega
   process.env.AMBIANCE_QWEN_SEARCH = 'legacy';
   assert.equal(await reader.getPackedQualityProject('a'), undefined);
   delete process.env.AMBIANCE_QWEN_SEARCH;
+  assert.equal(await reader.getPackedQualityProject('a'), undefined);
+  process.env.AMBIANCE_QWEN_SEARCH = 'vector';
   process.env.AMBIANCE_LOCAL_PROFILE = 'default';
   assert.equal(await reader.getPackedQualityProject('a'), undefined);
   process.env.AMBIANCE_LOCAL_PROFILE = 'qwen3';
@@ -149,6 +151,42 @@ test('packed BLOBs preserve eligibility, ties, cutoffs, committed state and lega
   const fresh = await reader.getPackedQualityProject('a');
   assert.notEqual(fresh, first);
   assert.equal(ids(score(fresh))[0], 'new');
+  for (const backend of ['legacy', 'bounded', 'vector']) {
+    process.env.AMBIANCE_QWEN_SEARCH = backend;
+    const filtered = await retrieveLocalHybrid(
+      reader,
+      'a',
+      'firstAlpha',
+      v,
+      c => c.chunkIndex >= 55
+    );
+    assert.equal(filtered.backend, backend);
+    assert.deepEqual(
+      ids(filtered.dense),
+      rows.slice(55).map(c => c.id)
+    );
+    assert.deepEqual(ids(filtered.chunks), ids(filtered.dense));
+    const different = await retrieveLocalHybrid(
+      reader,
+      'a',
+      'firstAlpha',
+      v,
+      c => c.fileId === a.id && c.chunkIndex < 6
+    );
+    assert.deepEqual(
+      ids(different.chunks),
+      rows.slice(0, 6).map(c => c.id)
+    );
+    const tied = await retrieveLocalHybrid(reader, 'a', 'firstAlpha', v);
+    assert.deepEqual(ids(tied.dense), ['new', ...rows.slice(0, 49).map(c => c.id)]);
+  }
+  const parallel = await Promise.all(
+    ['a', 'b', 'a', 'b'].map(p => retrieveLocalHybrid(reader, p, 'firstAlpha', v))
+  );
+  parallel.forEach((r, i) =>
+    assert.ok(r.chunks.length && r.chunks.every(x => x.chunk.projectId === (i % 2 ? 'b' : 'a')))
+  );
+  assert.notEqual(await reader.getPackedQualityProject('a'), fresh);
   const other = await reader.getPackedQualityProject('b');
   assert.deepEqual(ids(score(other)), ['other-project']);
   await reader.getPackedQualityProject('a');
@@ -180,9 +218,49 @@ test('packed BLOBs preserve eligibility, ties, cutoffs, committed state and lega
   closePackedReader();
   snap = await reader.getPackedQualityProject('a');
   assert.deepEqual(ids(score(snap)), ['replacement']);
+  const sibling = new LocalEmbeddingStorage(path.join(dir, 'separate'));
+  try {
+    await sibling.registerProject({
+      id: 'a',
+      name: 'sibling',
+      path: dir,
+      workspaceRoot: dir,
+      type: 'local',
+      addedAt: now,
+      updatedAt: now,
+    });
+    await sibling.replaceQualityFile(a, [chunk(a, 'same-project-new-db', 0)]);
+    assert.deepEqual(ids(score(await sibling.getPackedQualityProject('a'))), [
+      'same-project-new-db',
+    ]);
+    assert.deepEqual(ids(score(await reader.getPackedQualityProject('a'))), ['replacement']);
+  } finally {
+    await sibling.close();
+  }
+  const external = new (require('better-sqlite3'))(writer.dbPath);
+  try {
+    external
+      .prepare('UPDATE embeddings SET content=? WHERE id=?')
+      .run('externalCommit', 'replacement');
+    const latest = await reader.getPackedQualityProject('a');
+    assert.equal(latest.lookup.get('replacement').content, 'externalCommit');
+    external
+      .prepare(
+        'INSERT INTO embedding_models(project_id,current_provider,current_dimensions,current_format) VALUES (?,?,?,?)'
+      )
+      .run('a', 'changed-model', 512, 'turbo4');
+    assert.equal(await reader.getPackedQualityProject('a'), undefined);
+    external.prepare('UPDATE embedding_models SET current_provider=?').run(provider);
+    assert.notEqual(await reader.getPackedQualityProject('a'), latest);
+  } finally {
+    external.close();
+  }
   const update = writer.db.prepare(
     "UPDATE embeddings SET metadata_embedding_format=?,metadata_embedding_provider=?,embedding=? WHERE id='replacement'"
   );
+  update.run('turbo4', provider, Buffer.from('truncated'));
+  assert.equal(await reader.getPackedQualityProject('a'), undefined);
+  await assert.rejects(retrieveLocalHybrid(reader, 'a', 'term', v), SyntaxError);
   const variants = [
     ['float32', provider, Buffer.from(JSON.stringify(v))],
     ['int8', provider, codec.serializeQuantizedEmbedding(codec.quantizeFloat32ToInt8(v))],
@@ -204,4 +282,22 @@ test('packed BLOBs preserve eligibility, ties, cutoffs, committed state and lega
       ['valid']
     );
   }
+});
+
+test('strict low threshold excludes exactly 0.05 and retains just above it', () => {
+  const chunks = ['a', 'b'].map(id => ({ id, filePath: id, chunkIndex: 0 }));
+  const p = {
+    chunks,
+    lookup: new Map(chunks.map(c => [c.id, c])),
+    index: {
+      search: () => [
+        { id: 'a', score: 0.050001 },
+        { id: 'b', score: 0.05 },
+      ],
+    },
+  };
+  assert.deepEqual(
+    packedSearch(p, [], chunks, 50, 0.2).map(h => h.chunk.id),
+    ['a']
+  );
 });

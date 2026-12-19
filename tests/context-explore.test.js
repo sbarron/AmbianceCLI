@@ -84,6 +84,241 @@ export class Client {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(home, { recursive: true, force: true });
   });
+  test('discover focuses per request, preserves the batch and leaves literal search alone', async () => {
+    const query = 'Where is Client.createRun defined?';
+    const queries = [query, 'Where is apiPrefix defined?'];
+    const batch = await run({ action: 'discover', queries });
+    expect(batch.results.map(group => group.query)).toEqual(queries);
+    expect(batch.results[0].targets[0].file).toEqual('src/client.ts');
+    expect(batch.results[0].targets[0].reason.kind).toBe('exact_identifier_or_path');
+    expect(batch.results[1].targets[0].file).toEqual('src/config.ts');
+    const literal = await run({ action: 'search', query });
+    expect(literal.targets).toEqual([]);
+    const original = await run({ action: 'discover', query, queryMode: 'verbatim' });
+    expect(original.targets[0].reason.kind).toBe('lexical_terms');
+  }, 30000);
+  test('ranks scoped issue evidence across files and resolves decorated Python methods', async () => {
+    write(
+      'python/a.py',
+      'class Archive:\n    @staticmethod\n    def restore():\n        return handle_checksum_overflow()\n\n    def other(self):\n        pass\n'
+    );
+    write('python/b.py', 'def log():\n    return checksum()\n');
+    write(
+      'python/c.py',
+      'def unrelated():\n    return implementation + search + searching + file\n'
+    );
+    write('elsewhere.py', 'def checksum_overflow():\n    pass\n');
+    const args = {
+      action: 'discover',
+      scope: 'python',
+      query: 'Search for checksum overflow in the implementation',
+    };
+    const result = await run(args);
+    expect(result.targets[0].file).toBe('python/a.py');
+    expect(result.targets[0].symbol).toBe('Archive.restore');
+    expect(result.targets[0].start).toBe(2);
+    expect(result.targets.map(r => r.file)).toEqual(['python/a.py', 'python/b.py']);
+    const read = await run({ action: 'read', ref: result.targets[0].ref });
+    expect(read.evidence[0].content).toContain('@staticmethod');
+    expect(read.evidence[0].content).not.toContain('def other');
+    const batch = await run({
+      action: 'discover',
+      scope: 'python',
+      queries: [args.query, 'Where is Archive.restore defined?'],
+    });
+    expect(batch.results[0].targets[0].symbol).toBe('Archive.restore');
+    expect(batch.results[1].query).toBe('Where is Archive.restore defined?');
+  }, 30000);
+
+  test('resolves long Python files and offers only a live first read for a strong lead', async () => {
+    const source =
+      '# padding \u2603\n'.repeat(4000) +
+      'class Ledger:\n    @staticmethod\n    def apply():\n        return reconcile_invoice_overflow()\n';
+    write('large/ledger.py', source);
+    write('large/empty.py', 'def noop(): pass\n');
+    const args = {
+      action: 'discover',
+      scope: 'large',
+      query: 'Search for reconcile invoice overflow in implementation',
+    };
+    const result = await run(args);
+    expect(result.targets[0]).toMatchObject({ symbol: 'Ledger.apply', start: 4002, end: 4004 });
+    expect(result.warnings).toEqual([]);
+    expect(result.nextAction).toEqual({ action: 'read', ref: result.targets[0].ref });
+    const read = await run(result.nextAction);
+    expect(read.evidence[0].content).toContain('reconcile_invoice_overflow');
+    const known = await run({ ...args, sessionId: result.sessionId });
+    expect(known.known).toHaveLength(1);
+    expect(known.nextAction).toBeUndefined();
+    const compact = await run({ ...args, maxTokens: 256 });
+    if (compact.nextAction?.action === 'read')
+      expect(compact.nextAction.ref).toBe(compact.targets[0].ref);
+    write('large/other.py', source);
+    const tie = await run({ ...args, maxTargets: 1 });
+    expect(tie.nextAction).toBeUndefined();
+    expect(tie.metadata.truncated).toBe(true);
+  }, 45000);
+
+  test('parallel discovery still excludes ignored, oversized and out-of-scope files', async () => {
+    write('.ambianceignore', 'scoped/hidden.py\n');
+    for (let i = 0; i < 24; i++) write('scoped/task' + i + '.py', 'def step(): pass\n');
+    const text = 'def export_manifest():\n    return package_checksum()\n';
+    write('scoped/hidden.py', text);
+    write('scoped/too_big.py', text + '#'.repeat(200001));
+    write('outside.py', text);
+    write('scoped/current.py', text);
+    const args = { action: 'discover', scope: 'scoped', query: 'Search for package checksum' };
+    const result = await run(args);
+    expect(result.targets.map(t => t.file)).toEqual(['scoped/current.py']);
+    write('scoped/current.py', 'def step(): pass\n');
+    expect((await run(args)).targets).toEqual([]);
+  }, 30000);
+
+  test('inspect uses the ranked file and matching line while preserving the full ref', async () => {
+    write(
+      'code/a.py',
+      'def adjust():\n' + '    x = 1\n'.repeat(30) + '    return invoice_overflow()\n'
+    );
+    write('code/b.py', 'def render():\n    return invoice()\n');
+    write('outside.py', 'def invoice_overflow(): pass\n');
+    const args = { scope: 'code', query: 'Search for invoice overflow in the implementation' };
+    const result = await run({ action: 'inspect', ...args });
+    expect(result.evidence).toHaveLength(1);
+    const hit = result.evidence[0];
+    expect(hit).toMatchObject({
+      rank: 1,
+      file: 'code/a.py',
+      symbol: 'adjust',
+      completeSymbol: false,
+    });
+    expect(hit.content).toContain('invoice_overflow');
+    expect(hit.end - hit.start + 1).toBe(12);
+    const ranked = await run({ action: 'discover', ...args });
+    expect(hit.targetId).toBe(ranked.targets[0].id);
+    const full = await run({ action: 'read', ref: hit.ref });
+    expect(full.evidence[0]).toMatchObject({ start: 1, end: 32, completeSymbol: true });
+    const two = await run({ action: 'inspect', ...args, maxTargets: 2, maxLines: 1 });
+    expect(two.evidence.map(e => e.file)).toEqual(['code/a.py', 'code/b.py']);
+    expect(two.evidence.every(e => e.start === e.end)).toBe(true);
+    write('code/a.py', 'def adjust(): pass\n');
+    await expect(run({ action: 'read', ref: hit.ref })).rejects.toThrow('Stale target');
+  }, 45000);
+
+  test('inspect follows clues in executable statements past imports, docs and unrelated uses', async () => {
+    const code = [
+      'from helpers import invalid_postage, zone, parcel, weight',
+      'def estimate():',
+      '    """An invalid postage zone trips the parcel weight check."""',
+      '    return 0',
+      '',
+      'def route_parcel(parcel):',
+      '    """Validate the parcel weight and postage zone."""',
+      ...Array(18).fill('    setup()'),
+      '    zone = parcel.zone',
+      '    if weight > zone.limit:',
+      '        raise invalid_postage(parcel)',
+    ];
+    write('parcel/calc.py', code.join('\r\n'));
+    const args = {
+      scope: 'parcel',
+      action: 'inspect',
+      query: 'Search for invalid postage when route_parcel exceeds zone weight',
+    };
+    const result = await run(args);
+    const hit = result.evidence[0];
+    expect(hit.symbol).toBe('route_parcel');
+    expect(hit.content).toContain('raise invalid_postage');
+    expect(hit.content).not.toContain('"""');
+    expect(hit.content).toBe(code.slice(hit.start - 1, hit.end).join('\n'));
+    const one = (await run({ ...args, maxLines: 1 })).evidence[0];
+    expect(one.start).toBe(one.end);
+    expect(one.content).toMatch(/raise invalid_postage/);
+    expect((await run({ action: 'read', ref: hit.ref })).evidence[0].start).toBe(6);
+  }, 45000);
+
+  test('flat discovery respects ignore files and falls back for nested declarations', async () => {
+    const fixture = path.join(root, 'flat');
+    write('flat/entry.ts', 'export function buildEntry(value: string) { return value.trim() }\n');
+    const args = { projectPath: fixture, action: 'inspect', query: 'Where is buildEntry defined?' };
+    const hit = (await run(args)).evidence[0];
+    expect(hit).toMatchObject({ symbol: 'buildEntry', start: 1, end: 1, completeSymbol: true });
+    expect(
+      (await run({ projectPath: fixture, action: 'read', ref: hit.ref })).evidence[0].content
+    ).toBe(hit.content);
+    write('flat/.ambianceignore', 'entry.ts\n');
+    write(
+      'flat/nested.ts',
+      'export function wrapper() {\n  function buildEntry() { return 3 }\n  return buildEntry();\n}\n'
+    );
+    const nested = (await run(args)).evidence[0];
+    expect(nested).toMatchObject({ file: 'nested.ts', symbol: 'buildEntry', start: 2, end: 2 });
+  }, 45000);
+
+  test('alternative is explicit, scoped, disjoint and limited to one successful read', async () => {
+    write(
+      'look/invoice.py',
+      'def adjust():\n    return invoice_limit()\n' +
+        '\n'.repeat(20) +
+        'def check():\n    return invoice_limit()\n'
+    );
+    write('other.py', 'def invoice_limit(): pass\n');
+    const first = await run({
+      action: 'inspect',
+      scope: 'look',
+      query: 'Search for invoice limit',
+    });
+    expect(first.hasAlternative).toBe(true);
+    expect(first.evidence).toHaveLength(1);
+    const hit = first.evidence[0];
+    const req = { action: 'alternative', ref: hit.ref };
+    await expect(run({ ...req, maxLines: 7 })).rejects.toThrow(/1–6/);
+    await expect(run({ ...req, query: 'other' })).rejects.toThrow(/original inspection ref/);
+    const second = await run(req);
+    expect(second.evidence).toHaveLength(1);
+    const alt = second.evidence[0];
+    expect(alt.file).toBe(hit.file);
+    expect(alt.end < hit.start || alt.start > hit.end).toBe(true);
+    expect(alt.rank).toBe(2);
+    expect(alt.end - alt.start).toBeLessThan(6);
+    expect(JSON.stringify(second).length).toBeLessThanOrEqual(2600);
+    expect((await run(req)).evidence).toEqual([]);
+    expect((await run({ action: 'read', ref: alt.ref })).evidence[0].content).toContain(
+      'invoice_limit'
+    );
+  }, 60000);
+
+  test('a second location is invalidated by edits or new ignore rules', async () => {
+    const body = 'def validate():\n    return billing_key()\n';
+    write('look/a.py', body);
+    write('look/b.py', body);
+    const req = { action: 'inspect', scope: 'look', query: 'Search for billing key' };
+    const first = await run(req);
+    const next = { action: 'alternative', ref: first.evidence[0].ref };
+    write('look/b.py', 'def changed(): pass\n');
+    await expect(run(next)).rejects.toThrow(/Stale inspection/);
+    write('look/b.py', body);
+    write('.ambianceignore', 'look/b.py\n');
+    await expect(run(next)).rejects.toThrow(/non-ignored/);
+    write('.ambianceignore', '');
+    write('look/a.py', 'def changed(): pass\n');
+    await expect(run(next)).rejects.toThrow(/Stale inspection/);
+  }, 60000);
+
+  test('inspect respects source and response limits without partial lines', async () => {
+    write('wide/a.py', 'def fetch():\n    return deferred_limit("' + 'a'.repeat(1600) + '")\n');
+    const args = { action: 'inspect', query: 'Search for deferred limit', scope: 'wide' };
+    const tight = await run({ ...args, maxTokens: 256 });
+    expect(tight.outcome).toBe('budget_deferred');
+    expect(tight.evidence).toHaveLength(0);
+    expect(JSON.stringify(tight).length).toBeLessThanOrEqual(1024);
+    expect(JSON.stringify(tight)).not.toContain('aaaa');
+    const missing = await run({ ...args, query: 'nonexistent_zzz' });
+    expect(missing.outcome).toBe('no_matches');
+    await expect(run({ ...args, maxLines: 31 })).rejects.toThrow(/maxLines/);
+    await expect(run({ ...args, maxTargets: 6 })).rejects.toThrow(/maxTargets/);
+    await expect(run({ ...args, queries: ['another'] })).rejects.toThrow(/one query/);
+  }, 45000);
+
   test('search is compact, state persists, and read preserves the entire function beyond a prefix', async () => {
     const found = await run({ action: 'search', query: 'client.createRun' });
     expect(found.evidence).toEqual([]);

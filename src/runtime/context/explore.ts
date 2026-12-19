@@ -3,11 +3,21 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
 import { createHash, randomUUID } from 'crypto';
-import { parseExpression } from '@babel/parser';
+import { pythonSource } from './pythonSource';
+import { issueLocation } from './issueLocation';
+import { functionModule } from './functionModule';
+import {
+  isIssueQuery,
+  issueTerms,
+  sourceMatch,
+  sourceRanks,
+  type SourceMatch,
+} from '../../local/issueQuery';
 import { FileDiscovery } from '../../core/compactor/fileDiscovery';
-import { ASTParser, ParsedFile } from '../../core/compactor/astParser';
+import type { ASTParser, ParsedFile } from '../../core/compactor/astParser';
+import { prepareSymbolQuery, type QueryMode } from '../../local/symbolQuery';
 
-type Action = 'search' | 'discover' | 'read' | 'follow' | 'status';
+type Action = 'search' | 'discover' | 'inspect' | 'alternative' | 'read' | 'follow' | 'status';
 type Relation = 'dependencies' | 'references' | 'routes';
 interface Target {
   id: string;
@@ -23,6 +33,9 @@ interface State {
   project: string;
   targets: Record<string, Target>;
   returned: Record<string, string>;
+  // A single optional continuation for a fresh, single-target inspection.
+  // Persist coordinates only. Recheck the current source and ignore rules on use.
+  alternative?: { first: string; file: string; hash: string; line: number };
 }
 export interface ExploreRequest {
   projectPath: string;
@@ -30,6 +43,7 @@ export interface ExploreRequest {
   sessionId?: string;
   query?: string;
   queries?: string[];
+  queryMode?: QueryMode;
   mode?: 'lexical' | 'hybrid';
   ref?: string;
   selections?: ExploreSelection[];
@@ -41,6 +55,7 @@ export interface ExploreRequest {
   targetIds?: string[];
   relation?: Relation;
   maxTargets?: number;
+  maxLines?: number;
   maxTokens?: number;
   /** Transport adapter allowance for JSON plus its JSON-string representation. */
   maxEncodedChars?: number;
@@ -90,13 +105,58 @@ function configValue(node: any): any {
 
 export async function handleExplore(args: ExploreRequest): Promise<any> {
   const action = args.action || 'search';
-  if (!['search', 'discover', 'read', 'follow', 'status'].includes(action))
+  if (
+    !['search', 'discover', 'inspect', 'alternative', 'read', 'follow', 'status'].includes(action)
+  )
     throw Error('Unknown exploration action');
   const root = await fs.realpath(path.resolve(args.projectPath || process.cwd()));
-  const limit = args.maxTargets ?? 12,
-    budget = args.maxTokens ?? 6000;
+  const inspecting = action === 'inspect';
+  const alternative = action === 'alternative';
+  const limit = args.maxTargets ?? (inspecting || alternative ? 1 : 12),
+    maxLines = args.maxLines ?? (alternative ? 6 : 12),
+    requestedBudget = args.maxTokens ?? 6000,
+    budget = alternative ? Math.min(650, requestedBudget) : requestedBudget;
+  if (inspecting) {
+    if (
+      args.queries !== undefined ||
+      !args.query ||
+      args.filePath ||
+      args.symbol ||
+      args.startLine !== undefined ||
+      args.endLine !== undefined ||
+      args.relation
+    )
+      throw Error('Inspect requires one query, without file or range selectors');
+    if (limit > 5) throw Error('Inspect maxTargets must be 1–5');
+    if (!Number.isInteger(maxLines) || maxLines < 1 || maxLines > 30)
+      throw Error('Inspect maxLines must be 1–30');
+  } else if (alternative) {
+    if (
+      !args.ref ||
+      limit !== 1 ||
+      [
+        args.query,
+        args.queries,
+        args.queryMode,
+        args.mode,
+        args.scope,
+        args.symbol,
+        args.filePath,
+        args.startLine,
+        args.endLine,
+        args.relation,
+        args.selections,
+        args.targetIds,
+      ].some(v => v !== undefined)
+    )
+      throw Error('Alternative requires only the original inspection ref and optional limits');
+    if (!Number.isInteger(maxLines) || maxLines < 1 || maxLines > 6)
+      throw Error('Alternative maxLines must be 1–6');
+  } else if (args.maxLines !== undefined) {
+    throw Error('maxLines is only available for inspect or alternative');
+  }
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw Error('maxTargets must be 1–50');
-  if (!Number.isInteger(budget) || budget < 256 || budget > 16000)
+  if (!Number.isInteger(requestedBudget) || requestedBudget < 256 || requestedBudget > 16000)
     throw Error('maxTokens must be 256–16000');
   if (
     args.maxEncodedChars !== undefined &&
@@ -113,7 +173,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
     throw Error('Search requires a literal identifier, path, or text fragment');
   if (args.mode && !['lexical', 'hybrid'].includes(args.mode))
     throw Error('Unknown discovery mode');
-  if (action === 'discover') {
+  if (action === 'discover' || inspecting) {
     if (!!args.query === !!args.queries) throw Error('Provide query or queries for discovery');
     const queries = args.queries || [args.query!];
     if (
@@ -135,7 +195,10 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       args.targetIds)
   )
     throw Error('selections must contain 1-10 items and cannot be combined with other locators');
-  if (args.ref && (args.filePath || args.targetIds || !['read', 'follow'].includes(action)))
+  if (
+    args.ref &&
+    (args.filePath || args.targetIds || !['read', 'follow', 'alternative'].includes(action))
+  )
     throw Error('ref cannot be combined with another locator');
   // A batch can contain malformed items; report those independently below.
   const refs = [args.ref, ...(args.selections || []).map(s => s?.ref)].filter(Boolean) as string[];
@@ -180,7 +243,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       throw Error('Exploration session is busy; retry after the pending call finishes');
     throw error;
   }
-  const parser = new ASTParser();
+  let parser: ASTParser | undefined;
   try {
     const state: State =
       args.sessionId || inferredSession
@@ -211,7 +274,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
     }
     const loaded = new Map<
       string,
-      { text: string; lines: string[]; hash: string; parsed?: ParsedFile }
+      { text: string; lines: string[]; hash: string; parsed?: ParsedFile; docLines?: Set<number> }
     >();
     const warnings: string[] = [],
       unresolved: any[] = [];
@@ -232,7 +295,26 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
         !value.parsed &&
         ['typescript', 'javascript', 'python'].includes(info.language)
       ) {
-        value.parsed = await parser.parseFile(info.absPath, info.language as any);
+        if (info.language === 'python') {
+          if (inspecting) value.docLines = new Set();
+          value.parsed = pythonSource(info.absPath, value.text, value.docLines);
+        } else {
+          const language = info.language as 'javascript' | 'typescript';
+          const syntaxOnly = action === 'discover' || inspecting;
+          if (syntaxOnly && !parser)
+            value.parsed = functionModule(info.absPath, language, value.text);
+          if (!value.parsed) {
+            parser ??= new (await import('../../core/compactor/astParser')).ASTParser();
+            value.parsed = await parser.parseJavaScriptTypeScript(
+              info.absPath,
+              value.text,
+              language,
+              {
+                syntaxOnly,
+              }
+            );
+          }
+        }
         if (hash(await fs.readFile(info.absPath, 'utf8')) !== value.hash)
           throw Error('Source changed during parsing; retry selection');
         if (value.parsed.errors.length) warnings.push('Parser degraded for ' + relative);
@@ -442,7 +524,95 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
         }
       }
     }
-    async function discover(queries: string[]) {
+    // Keep the ref attached to the full target. Only the preview goes on the
+    // wire, and only a complete read can mark that whole target as returned.
+    async function inspectRanked(ranked: Target[]) {
+      output.metadata.sourceFilesRead = loaded.size;
+      output.warnings = [...new Set(warnings)].slice(0, 3);
+      if (ranked.length > limit) output.metadata.truncated = true;
+      for (const [i, t] of ranked.slice(0, limit).entries()) {
+        const source = await load(t.file);
+        const absolute = await fs.realpath(path.resolve(root, t.file));
+        if (!within(root, absolute) || hash(await fs.readFile(absolute, 'utf8')) !== t.hash)
+          throw Error('Source changed during inspection; retry selection');
+        const ref = makeRef(id, t.id);
+        // Center on the location behind an issue match, even deep inside a
+        // long method. For name lookups show the declaration first.
+        const anchor = Math.max(t.start, Math.min(t.end, t.reason.line ?? t.start));
+        const lo = Math.max(
+          t.start,
+          Math.min(anchor - Math.floor(maxLines / 2), t.end - maxLines + 1)
+        );
+        const hi = Math.min(t.end, lo + maxLines - 1);
+        // A report may land inside a long body. Avoid spending the default
+        // preview on adjacent paragraphs or a preceding docstring.
+        let start = lo,
+          end = hi;
+        if (
+          source.docLines &&
+          t.reason.line &&
+          args.maxLines === undefined &&
+          hi - lo + 1 < t.end - t.start + 1
+        ) {
+          for (let i = anchor - 1; i >= lo; i--) {
+            if (
+              (source.docLines.has(i) && !source.docLines.has(anchor)) ||
+              (!source.lines[i - 1].trim() && anchor - i >= 3)
+            ) {
+              start = i + 1;
+              break;
+            }
+          }
+          for (let i = anchor + 3; i <= hi; i++) {
+            if (!source.lines[i - 1].trim()) {
+              end = i - 1;
+              break;
+            }
+          }
+        }
+        const entry = {
+          rank: alternative ? 2 : i + 1,
+          targetId: t.id,
+          ref,
+          file: t.file,
+          symbol: t.symbol,
+          hash: t.hash,
+          start,
+          end,
+          completeSymbol: false,
+          content: '',
+        };
+        output.evidence.push(entry);
+        // Never truncate through a line or drop the matching line to fit.
+        while (entry.start <= entry.end) {
+          entry.content = source.lines.slice(entry.start - 1, entry.end).join('\n');
+          entry.completeSymbol =
+            !t.symbol.startsWith('(') && entry.start === t.start && entry.end === t.end;
+          if (entry.content.length <= budget * 4 && fits()) break;
+          if (anchor - entry.start > entry.end - anchor) entry.start++;
+          else entry.end--;
+          output.metadata.truncated = true;
+        }
+        if (entry.start > entry.end) {
+          output.evidence.pop();
+          if (!output.evidence.length) {
+            output.outcome = 'budget_deferred';
+            output.deferred.push({ ref, file: t.file, reason: 'Matching line exceeds budget' });
+            if (fits()) state.targets[t.id] = t;
+            else output.deferred.pop();
+          }
+          break;
+        }
+        state.targets[t.id] = t;
+        if (entry.start === t.start && entry.end === t.end) state.returned[t.id] = t.hash;
+      }
+    }
+    let suggestedId: string | undefined;
+    async function discover(requests: string[]) {
+      if (args.queryMode !== undefined && !['auto', 'verbatim'].includes(args.queryMode))
+        throw Error('queryMode must be auto or verbatim.');
+      const plans = requests.map(q => prepareSymbolQuery(q, args.queryMode));
+      const queries = plans.map(plan => plan.text);
       const stop = new Set([
         'the',
         'and',
@@ -482,7 +652,109 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       ]);
       const candidates: Array<Map<string, { target: Target; score: number; exact: boolean }>> =
         queries.map(() => new Map());
+      // Reports often match dozens of uses in one file. Rank the scoped
+      // files first, then resolve one concrete location per candidate. Fall
+      // back to ordinary discovery if the report contains no source terms.
+      // Babel already ranks declarations and enclosing methods together.
+      // Replacing them with a file's first matching line can return an
+      // import or comment. Keep that route whenever the scope contains JS/TS.
+      const rankSymbols = searchFiles.some(
+        f => f.language === 'javascript' || f.language === 'typescript'
+      );
+      const reports = queries.map((q, i) => {
+        if (rankSymbols) return [];
+        if (
+          args.queryMode === 'verbatim' ||
+          plans[i].symbols.length ||
+          (!isIssueQuery(q) && q.trim().split(/\s+/).length < 6)
+        )
+          return [];
+        return issueTerms(q);
+      });
+      // Reports and symbol discovery scan the scoped sources. Read once in
+      // bounded batches through load() so containment checks still apply.
+      if (rankSymbols || reports.some(clues => clues.length)) {
+        const batchSize = 12;
+        for (let i = 0; i < searchFiles.length; i += batchSize) {
+          const batch = searchFiles.slice(i, i + batchSize);
+          await Promise.all(batch.map(info => load(posix(info.relPath))));
+        }
+      }
+      const localized = new Set<number>();
+      const allowAlternative =
+        inspecting && limit === 1 && !args.sessionId && args.mode !== 'hybrid';
+      let runnerUp: State['alternative'];
+      let strongLead = false;
+      for (let i = 0; i < reports.length; i++) {
+        const clues = reports[i];
+        if (!clues.length) continue;
+        const stats = new Map<string, SourceMatch>();
+        for (const info of searchFiles) {
+          const file = posix(info.relPath);
+          stats.set(file, sourceMatch(clues, file, (await load(file)).text));
+        }
+        const ranking = [...sourceRanks(stats)].sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+        );
+        if (!ranking.length) continue;
+        localized.add(i);
+        if (ranking.length > limit) output.metadata.truncated = true;
+        for (const [file, score] of ranking.slice(0, limit)) {
+          const row = stats.get(file)!;
+          const detail = clues
+            .filter((_, j) => row.counts[j] || row.path[j])
+            .slice(0, 5)
+            .join(', ');
+          let line = row.line;
+          if (inspecting && index.get(file)?.language === 'python') {
+            const source = await load(file, true);
+            if (source.parsed && !source.parsed.errors.length && source.docLines)
+              line = issueLocation(
+                queries[i],
+                clues,
+                source.lines,
+                source.parsed.symbols,
+                source.docLines,
+                line,
+                maxLines
+              );
+          }
+          const hit = await target(file, line, {
+            kind: 'lexical_terms',
+            detail,
+            ...(inspecting ? { line } : {}),
+          });
+          if (allowAlternative && file === ranking[0][0]) {
+            const second = ranking[1];
+            strongLead = !second || score >= 1.5 * second[1];
+            if (second) {
+              const other = second[0];
+              runnerUp = {
+                first: hit.id,
+                file: other,
+                hash: (await load(other)).hash,
+                line: stats.get(other)!.line,
+              };
+            }
+          }
+          // Offer a first read for an unambiguous lexical lead. Leave weak,
+          // tied and hybrid choices to the caller. Never auto-read source.
+          if (
+            requests.length === 1 &&
+            args.mode !== 'hybrid' &&
+            !args.sessionId &&
+            file === ranking[0][0] &&
+            row.counts.filter(Boolean).length >= 2 &&
+            score >= 1.5 * (ranking[1]?.[1] ?? 0)
+          ) {
+            suggestedId = hit.id;
+          }
+          candidates[i].set(hit.id, { target: hit, score, exact: false });
+        }
+      }
+      if (localized.size === queries.length) output.metadata.scannedFiles += searchFiles.length;
       for (const info of searchFiles) {
+        if (localized.size === queries.length) break;
         const relative = posix(info.relPath);
         const source = await load(relative);
         output.metadata.scannedFiles++;
@@ -490,9 +762,10 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
           pathText = relative.toLowerCase();
         const active = terms.map(
           (ts, i) =>
-            ts.some(t => text.includes(t) || pathText.includes(t)) ||
-            text.includes(queries[i].toLowerCase()) ||
-            pathText.includes(queries[i].toLowerCase())
+            !localized.has(i) &&
+            (ts.some(t => text.includes(t) || pathText.includes(t)) ||
+              text.includes(queries[i].toLowerCase()) ||
+              pathText.includes(queries[i].toLowerCase()))
         );
         if (!active.some(Boolean)) continue;
         const parsed = await load(relative, true);
@@ -518,6 +791,9 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
               const exact = name === query || s.name.toLowerCase() === query || pathExact;
               const score =
                 (exact ? 1000 : 0) +
+                (plans[qi].symbols.some(id => id === s.name || id.toLowerCase() === name)
+                  ? 48
+                  : 0) +
                 matched.length * 12 +
                 (words.length ? (matched.length / words.length) * 20 : 0) +
                 words.filter(w => name.includes(w)).length * 12 +
@@ -567,7 +843,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
           }
         }
       }
-      const groups = queries.map((query, i) => ({
+      const groups = requests.map((query, i) => ({
         index: i,
         query,
         effectiveMode: 'lexical',
@@ -642,6 +918,51 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
           groups[i].outcome = merged.length ? 'candidates' : 'no_matches';
         }
       }
+      if (inspecting) {
+        output.effectiveMode = groups[0].effectiveMode;
+        output.indexStatus = groups[0].indexStatus;
+        output.indexReason = groups[0].indexReason;
+        output.outcome = sorted[0].length ? 'inspected' : 'no_matches';
+        await inspectRanked(sorted[0].map(candidate => candidate.target));
+        const first = output.evidence[0];
+        if (allowAlternative && first) {
+          // Where the file match dominates, prefer a disjoint passage in
+          // that file. Leave room for all six lines, including at boundaries.
+          if (strongLead) {
+            const src = await load(first.file);
+            if (src.docLines && src.parsed && !src.parsed.errors.length) {
+              const line = issueLocation(
+                queries[0],
+                reports[0],
+                src.lines,
+                src.parsed.symbols,
+                src.docLines,
+                0,
+                6,
+                { start: first.start - 5, end: first.end + 5 }
+              );
+              if (line)
+                runnerUp = { first: first.targetId, file: first.file, hash: first.hash, line };
+            }
+          }
+          if (!runnerUp) {
+            const other = sorted[0].find(c => c.target.file !== first.file)?.target;
+            if (other)
+              runnerUp = {
+                first: first.targetId,
+                file: other.file,
+                hash: other.hash,
+                line: other.reason.line ?? other.start,
+              };
+          }
+          if (runnerUp && runnerUp.first === first.targetId) {
+            state.alternative = runnerUp;
+            output.hasAlternative = true;
+            if (!fits()) delete output.hasAlternative;
+          }
+        }
+        return;
+      }
       output.results = groups;
       // Round-robin allocation keeps a broad first query from consuming the response.
       for (let rank = 0; rank < limit; rank++)
@@ -669,15 +990,17 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
         if (groups[i].outcome === 'budget_deferred')
           (groups[i] as any).nextAction = {
             action: 'discover',
-            query: queries[i],
+            query: requests[i],
             mode: args.mode || 'lexical',
+            queryMode: args.queryMode,
             scope: args.scope,
             advice: 'Retry this query with a larger maxTokens budget or fewer maxTargets.',
           };
         if (groups[i].outcome === 'no_matches')
           (groups[i] as any).nextAction = {
             action: 'discover',
-            query: queries[i],
+            query: requests[i],
+            queryMode: args.queryMode,
             scope: args.scope,
             advice: 'Try fewer terms or a broader scope.',
           };
@@ -705,6 +1028,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
             try {
               const configPath = await fs.realpath(path.join(folder, name));
               if (!within(root, configPath)) continue;
+              const { parseExpression } = await import('@babel/parser');
               config = configValue(parseExpression(await fs.readFile(configPath, 'utf8')));
               break;
             } catch {
@@ -756,7 +1080,24 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       }
       return undefined;
     }
-    if (action === 'search') {
+    if (alternative) {
+      const original = parsedRefs[0].targetId;
+      const first = state.targets[original];
+      if (!first) throw Error('Unknown inspection reference');
+      const next = state.alternative;
+      output.outcome = 'no_matches';
+      if (next?.first === original) {
+        if (
+          (await load(first.file)).hash !== first.hash ||
+          (await load(next.file)).hash !== next.hash
+        )
+          throw Error('Stale inspection; repeat the original query');
+        const hit = await target(next.file, next.line, { kind: 'alternative', line: next.line });
+        output.outcome = 'inspected';
+        await inspectRanked([hit]);
+        if (output.evidence.length) delete state.alternative;
+      }
+    } else if (action === 'search') {
       await search(args.query!.trim(), 'literal_match');
       output.outcome = output.targets.length
         ? 'candidates'
@@ -766,7 +1107,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       output.interpretation = 'literal substring';
       if (output.outcome === 'no_matches')
         output.nextAction = { action: 'discover', query: args.query!.trim(), scope: args.scope };
-    } else if (action === 'discover')
+    } else if (action === 'discover' || inspecting)
       await discover((args.queries || [args.query!]).map(q => q.trim()));
     else if (action === 'read') {
       const selections = args.selections || [args];
@@ -1033,6 +1374,12 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
       );
       for (const key of Object.keys(state.targets))
         if (!originalTargetIds.has(key) && !visible.has(key)) delete state.targets[key];
+      // Recommendations are optional metadata. Never displace a target or
+      // point to a reference that was dropped by a tight transport budget.
+      if (suggestedId && output.targets[0]?.id === suggestedId && !output.nextAction) {
+        output.nextAction = { action: 'read', ref: output.targets[0].ref };
+        if (!fits()) delete output.nextAction;
+      }
     }
     if (action === 'read' && args.selections && !fits()) {
       // Preserve a disposition for every input even when detailed errors or
@@ -1065,7 +1412,7 @@ export async function handleExplore(args: ExploreRequest): Promise<any> {
     await fs.rename(temporary, file);
     return output;
   } finally {
-    parser.dispose();
+    parser?.dispose();
     await handle.close();
     await fs.unlink(lock);
   }

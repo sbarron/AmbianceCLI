@@ -12,6 +12,8 @@ export const runtimeVersion: string = require('@jackjackstudios/ambiance-cli/pac
 /** Release runtime-owned model workers when the host adapter shuts down. */
 export async function disposeRuntime(): Promise<void> {
   const { disposeDefaultProvider } = await import('../local/localEmbeddingProvider');
+  const { closePackedReader } = await import('../local/packedQualityIndex');
+  closePackedReader();
   await disposeDefaultProvider();
 }
 

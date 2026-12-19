@@ -1,4 +1,5 @@
 import { ChildProcessWithoutNullStreams, spawn } from 'child_process';
+import { createHash } from 'crypto';
 import * as path from 'path';
 import * as readline from 'readline';
 import type { EmbeddingResult, LocalEmbeddingBackend } from './localEmbeddingProvider';
@@ -28,6 +29,8 @@ export interface PlannedEmbeddingChunk {
 /** One serialized, local-only encoder worker is shared by all callers in this runtime. */
 export class QwenEmbeddingProvider implements LocalEmbeddingBackend {
   private child?: ChildProcessWithoutNullStreams;
+  // One fixed profile per worker. Retain neither query text nor retrieved evidence.
+  private readonly queries = new Map<string, Promise<EmbeddingResult>>();
   private sequence = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private pending?: { id: number; resolve: (value: any) => void; reject: (error: Error) => void };
@@ -101,6 +104,7 @@ export class QwenEmbeddingProvider implements LocalEmbeddingBackend {
   private fail(child: ChildProcessWithoutNullStreams, error: Error): void {
     if (this.child !== child) return;
     this.child = undefined;
+    this.queries.clear();
     child.kill();
     const pending = this.pending;
     this.pending = undefined;
@@ -206,8 +210,30 @@ export class QwenEmbeddingProvider implements LocalEmbeddingBackend {
   async generateEmbedding(text: string): Promise<EmbeddingResult> {
     return (await this.encode([text], false))[0];
   }
+  get isWarm(): boolean {
+    return !!this.child && !this.disposed;
+  }
+
   async generateQueryEmbedding(text: string): Promise<EmbeddingResult> {
-    return (await this.encode([text], true))[0];
+    if (process.env.AMBIANCE_QWEN_QUERY_CACHE === '0' || typeof text !== 'string')
+      return (await this.encode([text], true))[0];
+
+    // Preserve exact JS strings, including whitespace. Share in-flight requests
+    // through the same bounded LRU, but never retain failures or mutable results.
+    const key = createHash('sha256').update(text, 'utf16le').digest('hex');
+    let result = this.queries.get(key);
+    if (result) {
+      this.queries.delete(key);
+    } else {
+      result = this.encode([text], true).then(batch => batch[0]);
+      void result.catch(() => {
+        if (this.queries.get(key) === result) this.queries.delete(key);
+      });
+    }
+    this.queries.set(key, result);
+    if (this.queries.size > 64) this.queries.delete(this.queries.keys().next().value!);
+    const value = await result;
+    return { ...value, embedding: value.embedding.slice() };
   }
   getModelInfo() {
     return {
@@ -224,6 +250,7 @@ export class QwenEmbeddingProvider implements LocalEmbeddingBackend {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.queries.clear();
     if (this.idleTimer) clearTimeout(this.idleTimer);
     process.removeListener('exit', this.exitHandler);
     if (this.child) this.fail(this.child, new Error('Local encoder disposed.'));

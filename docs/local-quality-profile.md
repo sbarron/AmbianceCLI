@@ -69,10 +69,33 @@ After changing server settings, reconnect your client.
   metadata, source locations and numbered lines. Use a larger budget when
   several files are needed.
 
+## Repeated Qwen requests
+
+A running worker can reuse up to 64 exact query embeddings. The process keeps
+a digest of each query and its vector in memory until eviction, worker unload
+or shutdown. Document embeddings use a separate path. Searches always run
+again with the current project, filters and token budget.
+
+With an existing index, semantic context can start encoding a new query on a
+warm worker while checking disk state. Each scan compares the SHA-256 of
+discovered tracked files with the indexed content, including after timestamp
+restoration. Retrieval still waits for sync and checks model compatibility.
+Returned line ranges are checked against the source on disk.
+
+Set `AMBIANCE_QWEN_QUERY_CACHE=0` to disable query reuse or
+`AMBIANCE_QWEN_OVERLAP=0` to serialize encoding and the file scan.
+Restart the process after changing settings. Neither option skips a scan.
+
+CPU query encoding uses four PyTorch threads by default. Set
+`AMBIANCE_QWEN_QUERY_THREADS` to an integer from 1 to 16 to tune this per
+process. Try `6` on a machine with eight physical cores and check latency
+under your usual workload. More threads can increase contention. This
+setting leaves CPU indexing at four threads and does not affect CUDA.
+
 ## Packed search and rollback
 
-On Node 22.12 and newer, the Qwen profile uses Ambiance Vector 0.5.0 to search existing 512-dimensional, seed-42 turbo4 SQLite rows. The CLI and MCP share this default. Node 22.0–22.11 and installations that omit the optional Vector dependency use the original scorer. To select that scorer explicitly, set `AMBIANCE_QWEN_SEARCH=legacy` and restart the CLI or MCP process.
+The optional Qwen profile keeps its existing scorer by default. On Node 22.12 or later, set `AMBIANCE_QWEN_SEARCH=vector` to load Ambiance Vector 0.5.0 on demand. It reads the existing 512-dimensional Turbo4 rows with dense rotation and seed 42. No migration or re-embedding is required. Earlier Node 22 releases and installations without the optional dependency retain the original scorer. Existing profile compatibility checks still apply.
 
-The reader caches one project in memory and checks SQLite for committed changes before each search. It searches existing indexes without migration. Vector computes cosine against the reconstructed direction, so near-ties and score thresholds can select different source lines.
+Set `AMBIANCE_QWEN_SEARCH=legacy` or unset the variable and restart to roll back. `AMBIANCE_QWEN_SEARCH=bounded` selects the same raw scorer with a bounded candidate list for comparison. Check `metadata.searchBackend` in a semantic context response to see what ran.
 
-Set `AMBIANCE_QWEN_REFILL=1` to try merging adjacent excerpts and filling the remaining response budget with additional source lines. Leave it unset for the standard packing behavior. This setting is independent of the search backend.
+SQLite remains authoritative. The reader retains one project and checks committed changes on every search. Vector normalizes reconstructed lengths, so threshold crossings and top-50 membership may change. Hybrid retrieval uses the original scores to order those candidates before combining them with BM25.

@@ -15,6 +15,7 @@ describe('shared bounded local encoder transport', () => {
   beforeEach(() => {
     process.env.AMBIANCE_LOCAL_PROFILE = 'qwen3';
     delete process.env.AMBIANCE_QWEN_IDLE_MS;
+    delete process.env.AMBIANCE_QWEN_QUERY_CACHE;
     requests = [];
     child = new EventEmitter();
     child.stdout = new PassThrough();
@@ -75,6 +76,12 @@ describe('shared bounded local encoder transport', () => {
     expect(child.kill).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(10);
     expect(child.kill).toHaveBeenCalledTimes(1);
+    expect(provider.isWarm).toBe(false);
+    const restarted = provider.generateQueryEmbedding('question');
+    await jest.advanceTimersByTimeAsync(5);
+    await restarted;
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(requests).toHaveLength(2);
   });
 
   test('explicit zero idle interval keeps the worker resident until disposal', async () => {
@@ -108,6 +115,44 @@ describe('shared bounded local encoder transport', () => {
     );
     expect(requests.map(value => value.query)).toEqual([false, true]);
     expect(result.every(value => value.dimensions === 512)).toBe(true);
+  });
+
+  test('coalesces only exact queries and isolates returned vectors and document inputs', async () => {
+    const ask = (q: string) => provider.generateQueryEmbedding(q);
+    const [a, b] = await Promise.all([ask('code'), ask('code')]);
+    a.embedding[0] = 42;
+    expect(b.embedding[0]).toEqual(1 / Math.sqrt(512));
+    expect(await ask('code')).toEqual(b);
+    await ask(' code');
+    await ask('Code');
+    await provider.generateEmbedding('code');
+    expect(requests.map(r => [r.texts[0], r.query])).toEqual([
+      ['code', true],
+      [' code', true],
+      ['Code', true],
+      ['code', false],
+    ]);
+    process.env.AMBIANCE_QWEN_QUERY_CACHE = '0';
+    await ask('code');
+    expect(requests).toHaveLength(5);
+    await provider.dispose();
+    delete process.env.AMBIANCE_QWEN_QUERY_CACHE;
+    await expect(ask('code')).rejects.toThrow('disposed');
+  });
+
+  test('evicts the least recently used query and drops failures', async () => {
+    const ask = (n: number) => provider.generateQueryEmbedding(String(n));
+    const normal = respond;
+    respond = () => ({ vectors: [[]], revision: QWEN_REVISION });
+    await expect(ask(0)).rejects.toThrow('incompatible');
+    respond = normal;
+    for (let i = 0; i < 64; i++) await ask(i);
+    await ask(0);
+    await ask(64);
+    await ask(0);
+    await ask(1);
+    expect(requests).toHaveLength(67);
+    expect(requests.slice(-2).map(r => r.texts[0])).toEqual(['64', '1']);
   });
 
   test('rejects another checkpoint or incompatible vector dimensions', async () => {

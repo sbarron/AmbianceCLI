@@ -375,6 +375,7 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
           query,
           taskType,
           focusFiles,
+          semanticExclusions: excludeRegexes,
           format: 'structured', // Always use structured for AI processing
           excludePatterns,
           useEmbeddings: true,
@@ -510,6 +511,7 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
                   embeddingsUsed: true,
                   similarChunksFound: enhancedResult.metadata.similarChunksFound,
                   embeddingStats: enhancedResult.metadata.embeddingStats,
+                  searchBackend: enhancedResult.metadata.searchBackend,
                 }
               : null;
         }
@@ -1168,6 +1170,7 @@ export async function handleAISemanticCompact(args: any): Promise<any> {
         },
         sourceEvidenceStatus: sourceEvidence.length ? 'available' : 'no_source_evidence',
         embeddingsUsed: !!embeddingStats,
+        searchBackend: embeddingStats?.searchBackend,
         similarChunksFound: embeddingStats?.similarChunksFound || 0,
         processingTime: Date.now() - startTime,
         provider: openai.getProviderInfo().provider,

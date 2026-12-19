@@ -55,6 +55,11 @@ test('published upload workflow executes across CLI processes', () => {
     const followed = run('follow', '--ref', handler.ref, '--relation', 'dependencies');
     expect(followed.success).toBe(true);
     const candidates = run('discover', 'abortUpload');
+    const ask = 'Where is abortUpload defined?';
+    const focused = run('discover', ask, '--query-mode', 'auto');
+    expect(focused.targets[0].reason.kind).toBe('exact_identifier_or_path');
+    const plain = run('discover', ask, '--query-mode', 'verbatim');
+    expect(plain.targets[0].reason.kind).toBe('lexical_terms');
     const adapters = candidates.targets.filter(t => /adapter[AB]\.ts$/.test(t.file));
     expect(adapters).toHaveLength(2);
     const both = run('read', '--selections', JSON.stringify(adapters.map(t => ({ ref: t.ref }))));

@@ -745,7 +745,12 @@ function showCommandHelp(command: string): void {
 
   const blocks: Record<string, string[]> = {
     explore: [
-      'ambiance explore <discover|search|read|follow|status>',
+      'ambiance explore <inspect|alternative|stream|discover|search|read|follow|status>',
+      '  inspect <query>                   Return a ranked excerpt (default 1 target, 12 lines)',
+      '         --max-targets 1..5 --max-lines 1..30 --max-tokens 256..16000',
+      '  alternative --ref <inspect-ref>   After abstaining, try one other location (up to 6 lines)',
+      '  stream --project-path . --json    One inspect or alternative JSON request per stdin line',
+      '  discover "Where is parseBody defined?"  Use --query-mode verbatim to disable focusing',
       'Agent-directed source exploration. Discover ranks issue words; search is literal.',
       '  discover "cancel upload retry"      Rank lexical candidates (default mode)',
       '  discover --queries \'["cancel upload","retry handler"]\' --mode hybrid',
@@ -770,6 +775,7 @@ function showCommandHelp(command: string): void {
       'ambiance context',
       '---------------',
       'Generate semantic project context for a query.',
+      'Symbol lookups are focused automatically. Use --query-mode verbatim to keep the original search.',
       '',
       'Default format is "enhanced": returns jump targets, code snippets, answer',
       'analysis, evidence, and next actions. Use --format index for compact output',
@@ -1130,12 +1136,24 @@ async function executeToolCommand(
 
     switch (command) {
       case 'explore': {
+        if (toolArgs[0] === 'stream') {
+          if (
+            !isJsonMode(globalOptions) ||
+            toolArgs.length !== 1 ||
+            globalOptions.copy ||
+            globalOptions.output
+          )
+            throw Error('Use explore stream --json with optional --project-path');
+          const { exploreStream } = await import('./runtime/context/exploreStream');
+          return await exploreStream(globalOptions.projectPath || process.cwd());
+        }
         const { handleExplore } = await import('./runtime/context/explore');
         const allowed = [
           'sessionId',
           'query',
           'queries',
           'mode',
+          'queryMode',
           'ref',
           'selections',
           'scope',
@@ -1146,6 +1164,7 @@ async function executeToolCommand(
           'targetIds',
           'relation',
           'maxTargets',
+          'maxLines',
           'maxTokens',
         ];
         const positional = extractPositionalArgs(toolArgs, allowed);
@@ -1179,6 +1198,7 @@ async function executeToolCommand(
 
         const allowedKeys = [
           'query',
+          'queryMode',
           'taskType',
           'maxTokens',
           'maxSimilarChunks',
@@ -2606,6 +2626,13 @@ async function main() {
 // Run main function
 main()
   .finally(async () => {
+    // A lexical invocation never creates an embedding provider. Avoid
+    // initializing its module just to tear down an empty singleton.
+    if (
+      remaining[0] === 'explore' &&
+      !require.cache[require.resolve('./local/localEmbeddingProvider')]
+    )
+      return;
     const { disposeDefaultProvider } = await import('./local/localEmbeddingProvider');
     await disposeDefaultProvider();
   })

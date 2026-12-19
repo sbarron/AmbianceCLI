@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { LocalEmbeddingStorage, type EmbeddingChunk, type FileMetadata } from '../embeddingStorage';
 import { getLocalRetrievalProfile } from '../localRetrievalProfile';
+import { compileExcludePatterns, isExcludedPath } from '../../tools/utils/toolHelpers';
 import { CodeLexicalIndex, retrieveLocalHybrid } from '../localHybridRetrieval';
 
 describe('optional local quality profile', () => {
@@ -59,6 +60,39 @@ describe('optional local quality profile', () => {
     updatedAt: new Date(),
   });
 
+  test('symbol ranking only promotes eligible whole names in the fused list', async () => {
+    const embedding = {
+      data: new Uint8Array(256),
+      dimensions: 512,
+      bits: 4,
+      rotationSeed: 42,
+      norm: 1,
+    };
+    const rows = ['loadCacheEntry', 'loadCache', 'loadCache', 'loadCache'].map((name, i) => {
+      const row = chunk(
+        String(i),
+        i >= 2 ? 'export function ' + name + '() {} // lookup' : 'lookup ' + name
+      );
+      row.metadata.symbols = [name];
+      return { ...row, embedding };
+    });
+    const mock = {
+      getPackedQualityProject: async () => undefined,
+      getProjectEmbeddings: async () => rows,
+      searchSimilarEmbeddings: async () => [],
+    };
+    const ranked = await retrieveLocalHybrid(
+      mock as any,
+      'project',
+      'lookup',
+      Array(512).fill(0),
+      row => row.id !== '2',
+      undefined,
+      ['Cache.loadCache']
+    );
+    expect(ranked.chunks.map(v => v.chunk.id)).toEqual(['3', '1', '0']);
+  });
+
   test('isolates its database and enforces the selected codec', async () => {
     fs.writeFileSync(path.join(folder, 'embeddings.db'), 'legacy sentinel');
     storage = new LocalEmbeddingStorage();
@@ -101,6 +135,28 @@ describe('optional local quality profile', () => {
       (storage as any).db.prepare('SELECT hash FROM files WHERE id = ?').get('file').hash
     ).toBe('old');
     expect(values[0].metadata.embeddingFormat).toBe('turbo4');
+    expect(await storage.listProjectFilesForSync('project')).toMatchObject([
+      { id: 'file', hasChunks: true, hash: 'old' },
+    ]);
+    expect(await storage.listProjectFilesForSync('other')).toEqual([]);
+    await storage.deleteEmbeddingsByFile('file');
+    expect(await storage.listProjectFilesForSync('project')).toMatchObject([
+      { id: 'file', hasChunks: false },
+    ]);
+  });
+
+  test('excludes root, nested and Windows test paths before retrieval', () => {
+    const exclusions = compileExcludePatterns(['**/test/**', 'src\\private.ts', 'lib/**/old.ts']);
+    for (const file of [
+      'test/a.js',
+      'src\\test\\b.ts',
+      'src/private.ts',
+      'lib/old.ts',
+      'lib/x/old.ts',
+    ])
+      expect(isExcludedPath(file, exclusions)).toBe(true);
+    for (const file of ['src/contest/a.ts', 'test.ts', 'lib/folder.ts'])
+      expect(isExcludedPath(file, exclusions)).toBe(false);
   });
 
   test('lexical postings split code identifiers and rank deterministically', () => {
@@ -109,6 +165,24 @@ describe('optional local quality profile', () => {
     const index = new CodeLexicalIndex([second, first]);
     expect(index.search('release held parcel').map(value => value.id)).toEqual(['1']);
     expect(index.search('unrelated')).toEqual([]);
+  });
+
+  test('filtered BM25 matches a fresh subset index including scores and cutoff ties', () => {
+    const rows = Array.from({ length: 90 }, (_, i) =>
+      chunk(String(i), 'queueJob '.repeat(i % 4) + (i % 5 ? 'flush' : 'enqueue render job'))
+    );
+    const index = new CodeLexicalIndex(rows);
+    for (const subset of [
+      [],
+      rows.slice(1),
+      rows.slice(0, -1),
+      rows.filter(r => r.chunkIndex % 3),
+    ]) {
+      const ids = new Set(subset.map(row => row.id));
+      for (const query of ['render flush job', 'queueJob', 'example', 'absent']) {
+        expect(index.search(query, 50, ids)).toEqual(new CodeLexicalIndex(subset).search(query));
+      }
+    }
   });
 
   test('indexes requested test evidence using the same policy as freshness scans', async () => {

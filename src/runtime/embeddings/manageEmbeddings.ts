@@ -977,19 +977,9 @@ export async function checkStaleFiles(args: {
     autoUpdate,
   });
 
+  const storage = new LocalEmbeddingStorage();
   try {
-    const { LocalEmbeddingStorage } = await import('../../local/embeddingStorage');
-    const storage = new LocalEmbeddingStorage();
-
-    // Get all files from database with their last modified timestamps
-    const dbFiles = await storage.listProjectFiles(projectId);
-    const embeddingRows = await storage.getRecentlyUpdatedFiles(
-      projectId,
-      Math.max(1, dbFiles.length)
-    );
-    const embeddingCountByFileId = new Map(
-      embeddingRows.map(file => [file.fileId, file.embeddingCount])
-    );
+    const dbFiles = await storage.listProjectFilesForSync(projectId);
 
     const staleFiles: Array<{
       filePath: string;
@@ -1021,7 +1011,22 @@ export async function checkStaleFiles(args: {
       dbFiles.map(dbFile => [normalizePathForComparison(dbFile.path), dbFile])
     );
 
-    const indexableFiles = await discoverIndexableProjectFiles(resolvedProjectPath);
+    // The discovery pass already reads UTF-8 text to discard empty files.
+    // Compare exactly what the indexer hashed, even if size and mtime survived
+    // an edit. Keep only per-request flags, never source or a freshness TTL.
+    const changed = new Set<string>();
+    const empty = new Set<string>();
+    const indexableFiles = await discoverIndexableProjectFiles(
+      resolvedProjectPath,
+      undefined,
+      getLocalRetrievalProfile() ? (file, content) => {
+        const tracked = dbFilesByPath.get(normalizePathForComparison(file));
+        if (!tracked) return;
+        if (!content.trim()) empty.add(tracked.id);
+        if (crypto.createHash('sha256').update(content).digest('hex') !== tracked.hash)
+          changed.add(tracked.id);
+      } : undefined
+    );
 
     for (const relativeFilePath of indexableFiles) {
       const normalizedPath = normalizePathForComparison(relativeFilePath);
@@ -1049,8 +1054,8 @@ export async function checkStaleFiles(args: {
     for (const dbFile of dbFiles) {
       const fullPath = path.join(resolvedProjectPath, dbFile.path);
 
-      // Check if file exists on disk
-      if (!fs.existsSync(fullPath)) {
+      const diskStats = fs.statSync(fullPath, { throwIfNoEntry: false });
+      if (!diskStats) {
         missingFiles.push({
           filePath: dbFile.path,
           fileId: dbFile.id,
@@ -1059,8 +1064,6 @@ export async function checkStaleFiles(args: {
         continue;
       }
 
-      // Get file stats from disk
-      const diskStats = fs.statSync(fullPath);
       const diskTimestamp = diskStats.mtime;
       const dbTimestamp = dbFile.lastModified;
 
@@ -1069,7 +1072,8 @@ export async function checkStaleFiles(args: {
       // current; otherwise status reports false 100% coverage forever.
       if (
         diskStats.size > 0 &&
-        (embeddingCountByFileId.get(dbFile.id) || 0) === 0 &&
+        !dbFile.hasChunks &&
+        !empty.has(dbFile.id) &&
         fs.readFileSync(fullPath, 'utf8').trim().length > 0
       ) {
         incompleteFiles.push({
@@ -1079,10 +1083,8 @@ export async function checkStaleFiles(args: {
         });
       }
 
-      // If disk file is newer than database, or its size differs, it's stale.
-      // Size catches edits when filesystem timestamp precision or restoration
-      // causes mtime comparisons to be inconclusive.
       if (
+        changed.has(dbFile.id) ||
         diskTimestamp > dbTimestamp ||
         diskStats.size !== dbFile.fileSize ||
         dbFile.chunkLayoutVersion !== EMBEDDING_CHUNK_LAYOUT_VERSION
@@ -1225,6 +1227,8 @@ export async function checkStaleFiles(args: {
       projectPath: resolvedProjectPath,
     });
     throw new Error(`Failed to check stale files: ${(error as Error).message}`);
+  } finally {
+    await storage.close();
   }
 }
 

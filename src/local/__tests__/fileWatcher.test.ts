@@ -89,8 +89,7 @@ class FileWatcher {
           await this.onFileChange(filePath);
         } catch (error) {
           console.error('Error handling file change:', error);
-          // Ensure the error is properly propagated for testing
-          throw error;
+          // This timer has no caller to receive a rejected promise. The test checks the log.
         }
       }
     }, 500); // 500ms debounce
@@ -361,8 +360,7 @@ describe('File Watching Functionality', () => {
       // Mock fs.watch to capture the handler
       let capturedErrorHandler: ((eventType: string, filename: string | null) => void) | null =
         null;
-      const originalWatch = mockFs.watch;
-      mockFs.watch.mockImplementation(
+      mockFs.watch.mockImplementationOnce(
         (
           filename: any,
           options: any,
@@ -385,16 +383,13 @@ describe('File Watching Functionality', () => {
       }
 
       // Advance timers to trigger the callback
-      jest.advanceTimersByTime(600);
+      await jest.advanceTimersByTimeAsync(600);
 
       // The error should be logged
       expect(consoleSpy).toHaveBeenCalledWith('Error handling file change:', expect.any(Error));
 
       consoleSpy.mockRestore();
       await errorFileWatcher.stopWatching('/test/project');
-
-      // Restore the original mock
-      mockFs.watch = originalWatch;
     });
 
     it('should reset debounce timer for subsequent changes to same file', () => {

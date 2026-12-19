@@ -8,9 +8,9 @@ Ask a code question and get ranked source locations, key symbols, and configurat
 
 ![ambiance context demo](https://raw.githubusercontent.com/sbarron/AmbianceCLI/master/demo/context-scenario-c-demo.gif)
 
-## What's new in 0.8.0-rc.1
+## What's new in 0.8.0-rc.4
 
-Qwen searches compatible SQLite indexes with Ambiance Vector 0.5.0 by default on Node 22.12 and newer. Existing indexes open directly. Set `AMBIANCE_QWEN_SEARCH=legacy` to select the previous scorer. Earlier supported Node versions use it automatically.
+On Node 22.12 or later, set `AMBIANCE_QWEN_SEARCH=vector` to try Ambiance Vector 0.5.0 with the optional Qwen profile. Existing SQLite indexes open directly. The original scorer remains the default. See the [profile guide](docs/local-quality-profile.md) for compatibility and rollback.
 
 ## Earlier 0.7.0 update
 
@@ -73,6 +73,89 @@ ambiance skill verify --json
 ## More Demos
 
 ### `ambiance explore` — Agent-directed context
+
+`context` and `explore discover` focus short symbol lookups automatically.
+For example, `ambiance explore discover "Where is parseBody defined?" --project-path .`
+searches for `parseBody`. In a batch, each request is prepared separately.
+Add `--query-mode verbatim` to either command to disable preparation. The default
+is `auto`. Questions with extra constraints retain their wording. Literal
+`explore search`, reads and follow operations are unchanged.
+
+For issue reports in Python and other scopes without JavaScript or TypeScript,
+`discover` ranks the scoped files by the rarity and frequency of
+the requested terms and by matches in paths. It returns a representative location
+per file, so five calls to one helper cannot consume five results. Use a returned
+reference with `read` to check the implementation. Python locations use the
+installed Tree-sitter grammar, including decorated methods. The CLI does not
+run the project's Python code. A parser failure leaves source ranges available.
+Scopes containing JavaScript or TypeScript keep declaration-based ranking to
+avoid replacing named functions with matching comments or imports.
+
+On a new single lexical issue lookup, a clear lead can include a ready-to-use
+`nextAction` with `action: "read"` and the first target's `ref`. The top file
+must contain at least two distinct search terms and score at least 1.5 times
+the runner-up, if present. Use this as a starting point. The ranking alone
+cannot establish which file needs a fix. No file content is returned until
+you ask to read it. A tight response budget can omit the suggestion.
+
+For a quick first look, `inspect` ranks one query and returns source in a single
+process. For example, run this from the project root.
+
+```sh
+ambiance explore inspect "Search for failed invoice validation" --project-path . --max-tokens 1000 --json
+```
+
+Read `evidence[0]` for the highest-ranked excerpt. The default is one result
+and up to 12 complete lines. Use `--max-targets` (1–5) and `--max-lines`
+(1–30 per result) to adjust those limits. The response budget is shared across
+all hits. For a Python issue in a scope without JS or TS, inspection scores
+nearby statements together and favors code in named functions and classes.
+It can skip an import or docstring that matched first. The default preview
+trims neighboring paragraphs in long bodies. Set `--max-lines` to request a
+fixed window within the target and response budget. For a declaration the
+excerpt starts at the definition.
+Each hit carries the file, rank, hash, exact line range and a reference.
+Use `ambiance explore read --ref <ref> --project-path . --json` for the full
+target if needed. After editing a file, repeat inspection to get a current
+reference. A line too large for the budget is deferred without cutting it.
+Use `discover` for batch questions or a list of locations without source.
+
+When a fresh, single-target lexical inspection returns `hasAlternative: true`
+and the first excerpt gives you no usable answer, you can request one more
+location. Use the first evidence item's ref. A successful second read
+consumes the option, even if you ask again from another process.
+
+```sh
+ambiance explore alternative --ref <inspect-ref> --project-path . --max-lines 6 --max-tokens 650 --json
+```
+
+This returns at most six complete lines under a 650-token estimated budget.
+It can try a separate passage in a strongly matched Python file or the next
+ranked file. Reinspect after edits. No model runs inside the CLI, so the
+caller decides whether to ask again. Skip the extra call for a grounded answer.
+
+### Reuse one CLI process on Windows
+
+Agents that control stdin and stdout can launch one process for a project.
+
+```sh
+ambiance explore stream --project-path . --json
+```
+
+Write one JSON object per line and read a single JSON response before the
+next request. Close stdin to stop the process. For example, send
+`{"action":"inspect","query":"Search for invoice validation","maxTokens":1000}`.
+If needed, send `{"action":"alternative","ref":"<first evidence ref>"}`.
+The stream supports lexical `inspect` and `alternative` only. The accepted
+fields are `action`, `query`, `queryMode`, `ref`, `scope`, `maxLines` and
+`maxTokens`. Each record is capped at 16 KiB. A rejected request returns
+`success: false` and the stream remains ready for the next line. Source and
+ignore rules are checked again on each request. No listener or background
+process remains after the caller closes the pipe.
+
+The CLI build bundles Babel analysis and file discovery with esbuild to reduce
+the number of files opened on a cold launch. Native grammars stay external.
+Bundled notices are included under `dist/src/core/compactor`.
 
 ```bash
 ambiance explore discover "cancel upload retry" --scope src --json --project-path <root>

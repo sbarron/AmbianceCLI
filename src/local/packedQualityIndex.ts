@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { statSync } from 'fs';
 import type { EmbeddingChunk } from './embeddingStorage';
 import { deserializeTurboEmbedding } from './quantization';
+import { getQwenIdleTimeoutMs } from './qwenEmbeddingProvider';
 import { importEsm } from '../runtime/utils/esmImport';
 
 // The dependency is optional. Source builds also work when npm omits it.
@@ -10,7 +11,7 @@ interface Index {
   getEncoded(id: string): Uint8Array;
   search(
     query: number[],
-    options: { limit: number; allowedIds: Set<string> }
+    options: { limit: number; allowedIds?: Set<string> }
   ): { id: string; score: number }[];
 }
 type VectorModule = {
@@ -93,16 +94,26 @@ export async function readPackedProject(
     };
   }
   if (idle) clearTimeout(idle);
-  idle = setTimeout(closePackedReader, 300000).unref();
+  idle = setTimeout(closePackedReader, getQwenIdleTimeoutMs() || 300000).unref();
   const current = reader;
   return current.db.transaction(() => {
     const version = current.db.pragma('data_version', { simple: true }) as number;
-    if (
-      current.project === project &&
-      current.version === version &&
-      current.provider === provider
-    )
+    if (current.project === project && current.version === version && current.provider === provider)
       return current.snapshot;
+    const model = current.db
+      .prepare(
+        'SELECT current_provider, current_dimensions, current_format FROM embedding_models WHERE project_id = ?'
+      )
+      .get(project) as
+      | { current_provider: string; current_dimensions: number; current_format: string }
+      | undefined;
+    if (
+      model &&
+      (model.current_provider !== provider ||
+        model.current_dimensions !== 512 ||
+        model.current_format !== 'turbo4')
+    )
+      return;
     const index = new vector.VectorIndex({ dimensions: 512, bits: 4, rotation: 'dense', seed: 42 });
     const chunks: EmbeddingChunk[] = [];
     let compatible = true;
@@ -110,6 +121,8 @@ export async function readPackedProject(
       .prepare('SELECT * FROM embeddings WHERE project_id = ?')
       .iterate(project) as Iterable<any>) {
       if (
+        !Buffer.isBuffer(row.embedding) ||
+        row.embedding.length !== 272 ||
         row.metadata_embedding_provider !== provider ||
         row.metadata_embedding_format !== 'turbo4' ||
         row.metadata_embedding_dimensions !== 512
@@ -149,13 +162,14 @@ export function packedSearch(
   threshold: number
 ) {
   if (!eligible.length || limit <= 0) return [];
-  const allowedIds = new Set(eligible.map(chunk => chunk.id));
-  const count = Math.min(limit, allowedIds.size);
+  const allowedIds =
+    eligible === project.chunks ? undefined : new Set(eligible.map(chunk => chunk.id));
+  const size = allowedIds?.size ?? project.chunks.length;
+  const count = Math.min(limit, size);
   const search = (k: number) => project.index.search(query, { limit: k, allowedIds });
-  let hits = search(Math.min(count + 1, allowedIds.size));
+  let hits = search(Math.min(count + 1, size));
   // Vector breaks ties by ID. Expand a tied boundary before applying CLI path/chunk order.
-  if (hits.length > count && hits[count - 1].score === hits[count].score)
-    hits = search(allowedIds.size);
+  if (hits.length > count && hits[count - 1].score === hits[count].score) hits = search(size);
   const ranked = hits
     .map(hit => ({ chunk: project.lookup.get(hit.id)!, similarity: hit.score }))
     .sort(

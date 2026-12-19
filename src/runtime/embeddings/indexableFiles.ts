@@ -88,7 +88,8 @@ async function loadAdditionalIgnorePatterns(projectPath: string): Promise<string
 
 export async function discoverIndexableProjectFiles(
   projectPath: string,
-  patterns: string[] = INDEXABLE_FILE_PATTERNS
+  patterns: string[] = INDEXABLE_FILE_PATTERNS,
+  observeContent?: (file: string, content: string) => void
 ): Promise<string[]> {
   const { globby } = await importEsm<typeof import('globby')>('globby');
   const ignore = await loadAdditionalIgnorePatterns(projectPath);
@@ -106,6 +107,10 @@ export async function discoverIndexableProjectFiles(
   return files
     .map(file => path.normalize(file))
     .filter(file => !shouldIgnoreIndexableFile(file))
-    .filter(file => fs.readFileSync(path.join(projectPath, file), 'utf8').trim().length > 0)
+    .filter(file => {
+      const content = fs.readFileSync(path.join(projectPath, file), 'utf8');
+      observeContent?.(file, content);
+      return content.trim().length > 0;
+    })
     .sort();
 }

@@ -99,13 +99,13 @@ export function globToRegExp(pattern: string): RegExp {
 
   const escapeRegex = (value: string) => value.replace(/[.+^${}()|[\]\\]/g, '\\$&');
 
-  const withEscaped = escapeRegex(normalized)
-    .replace(/\*\*/g, '__DOUBLE_STAR__')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\?/g, '.');
-
-  const regexSource = `^${withEscaped.replace(/__DOUBLE_STAR__/g, '.*')}$`;
-
+  // A globstar directory can consume zero path segments, including at the root.
+  const source = escapeRegex(normalized).replace(/\*\*\/|\*\*|\*|\?/g, token => {
+    if (token === '**/') return '(?:.*/)?';
+    if (token === '**') return '.*';
+    return token === '*' ? '[^/]*' : '[^/]';
+  });
+  const regexSource = '^' + source + '$';
   return new RegExp(regexSource);
 }
 

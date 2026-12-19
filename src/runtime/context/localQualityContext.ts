@@ -1,7 +1,7 @@
-import * as fs from 'fs';
+import { currentSource } from '../../local/currentSource';
 import * as path from 'path';
 import { LocalEmbeddingStorage } from '../../local/embeddingStorage';
-import { embeddingGenerator } from '../../local/embeddingGenerator';
+import { embeddingGenerator, type PreparedQuery } from '../../local/embeddingGenerator';
 import { getDefaultLocalProvider } from '../../local/localEmbeddingProvider';
 import { QwenEmbeddingProvider } from '../../local/qwenEmbeddingProvider';
 import { getLocalRetrievalProfile } from '../../local/localRetrievalProfile';
@@ -13,7 +13,9 @@ export async function localQualityContext(
   projectPath: string,
   query: string,
   maxTokens: number,
-  excludePatterns: string[]
+  excludePatterns: string[],
+  preparedQuery?: PreparedQuery,
+  symbols: readonly string[] = []
 ) {
   const profile = getLocalRetrievalProfile()!;
   if (!Number.isInteger(maxTokens) || maxTokens < 256 || maxTokens > 50000)
@@ -21,44 +23,27 @@ export async function localQualityContext(
   const storage = new LocalEmbeddingStorage();
   try {
     const project = await ProjectIdentifier.getInstance().identifyProject(projectPath);
-    const vector = await embeddingGenerator.generateQueryEmbedding(query, project.id);
+    const vector = await embeddingGenerator.generateQueryEmbedding(
+      query,
+      project.id,
+      preparedQuery
+    );
     const excludes = compileExcludePatterns(excludePatterns);
     const result = await retrieveLocalHybrid(
       storage,
       project.id,
       query,
       vector,
-      chunk => !isExcludedPath(chunk.filePath.replace(/\\/g, '/'), excludes)
+      chunk => !isExcludedPath(chunk.filePath.replace(/\\/g, '/'), excludes),
+      undefined,
+      symbols
     );
-    const root = fs.realpathSync(projectPath);
-    const files = new Map<string, string[] | null>();
+    const current = currentSource(projectPath);
     const chunks = [];
     for (const { chunk } of result.chunks) {
+      if (!current(chunk)) continue;
       const file = chunk.filePath.replace(/\\/g, '/');
-      if (!files.has(file)) {
-        try {
-          const absolute = fs.realpathSync(path.resolve(root, file));
-          const relative = path.relative(root, absolute);
-          if (relative.startsWith('..') || path.isAbsolute(relative))
-            throw new Error('Source is outside the project.');
-          files.set(file, fs.readFileSync(absolute, 'utf8').replace(/\r\n/g, '\n').split('\n'));
-        } catch {
-          files.set(file, null);
-        }
-      }
-      const lines = files.get(file);
-      const start = chunk.metadata.startLine!,
-        end = chunk.metadata.endLine!;
-      if (
-        !lines ||
-        !Number.isInteger(start) ||
-        start < 1 ||
-        !Number.isInteger(end) ||
-        end < start ||
-        end > lines.length ||
-        lines.slice(start - 1, end).join('\n') !== chunk.content.replace(/\r\n/g, '\n')
-      )
-        continue;
+      const start = chunk.metadata.startLine!;
       chunks.push({
         file,
         content: chunk.content,
@@ -83,6 +68,7 @@ export async function localQualityContext(
         dimensions: 512,
         quantization: 'turbo4',
         retrievalStrategy: 'qwen-contextual-bm25-rrf',
+        searchBackend: result.backend,
         totalChunks: result.totalChunks,
         currentSourceCandidates: chunks.length,
         staleCandidatesSkipped: result.chunks.length - chunks.length,

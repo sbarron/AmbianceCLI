@@ -89,12 +89,22 @@ def plan(request):
     return chunks
 
 
+def encoder_threads(query, device):
+    # Only CPU query latency is tunable. Indexing retains the original settings.
+    if not query or device != 'cpu':
+        return 4
+    raw = os.environ.get('AMBIANCE_QWEN_QUERY_THREADS', '4').strip()
+    if not re.fullmatch(r'(?:[1-9]|1[0-6])', raw):
+        raise ValueError('AMBIANCE_QWEN_QUERY_THREADS must be an integer from 1 to 16.')
+    return int(raw)
+
+
 def encode(request):
     global model, tokenizer
     import torch
     from transformers import AutoModel, AutoTokenizer
-    torch.set_num_threads(4)
     if model is None:
+        torch.set_num_threads(4)
         device = os.environ.get('AMBIANCE_QWEN_DEVICE', 'auto')
         if device not in ['auto', 'cpu', 'cuda']:
             raise RuntimeError('AMBIANCE_QWEN_DEVICE must be auto, cpu, or cuda.')
@@ -109,6 +119,9 @@ def encode(request):
     texts = request['texts']
     if not isinstance(texts, list) or not texts or len(texts) > 16 or any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ValueError('Encode requires 1-16 nonempty text inputs.')
+    threads = encoder_threads(request.get('query'), model.device.type)
+    if torch.get_num_threads() != threads:
+        torch.set_num_threads(threads)
     if request.get('query'):
         texts = [f'Instruct: {INSTRUCTION}\nQuery: ' + text for text in texts]
     inputs = tokenizer(texts, padding=True, truncation=True, max_length=512, return_tensors='pt').to(model.device)
@@ -157,9 +170,6 @@ def pack(request):
                 included.add(chunk_index)
                 used.update((chunk['file'], n) for n, _ in run)
     envelope['metadata']['deferredLocations'] = len(request['chunks']) - len(included)
-    if os.environ.get('AMBIANCE_QWEN_REFILL') == '1':
-        from packet_refill import refill
-        return refill(envelope, request, enc, included)
     return envelope
 
 

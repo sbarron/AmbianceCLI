@@ -251,10 +251,11 @@ export class ASTParser {
   /**
    * Parse JavaScript/TypeScript files using Babel
    */
-  private async parseJavaScriptTypeScript(
+  async parseJavaScriptTypeScript(
     filePath: string,
     content: string,
-    language: SupportedLanguage
+    language: 'javascript' | 'typescript',
+    options: { syntaxOnly?: boolean } = {}
   ): Promise<ParsedFile> {
     const symbols: Symbol[] = [];
     const imports: ImportStatement[] = [];
@@ -307,6 +308,9 @@ export class ASTParser {
         });
       };
       traverse(ast, {
+        // Discovery's visitors use syntax and ancestors only. Building every
+        // scope and binding is unnecessary when collecting declaration spans.
+        noScope: options.syntaxOnly === true,
         ObjectMethod(memberPath) {
           objectFunction(memberPath, memberPath.node);
         },

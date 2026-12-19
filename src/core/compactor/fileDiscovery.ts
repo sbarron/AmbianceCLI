@@ -28,14 +28,20 @@ function importEsmModule<TModule = unknown>(specifier: string): Promise<TModule>
 }
 
 async function runGlobby(patterns: string[], options: any): Promise<string[]> {
-  const mod: any = await importEsmModule<any>('globby');
+  // Works from both the standalone compactor and the explore entry bundle.
+  const bundle = path.resolve(__dirname, '../../core/compactor/discoveryGlob.mjs');
+  const mod: any = await importEsmModule<any>(
+    !process.env.JEST_WORKER_ID && existsSync(bundle) ? pathToFileURL(bundle).href : 'globby'
+  );
   const fn = mod.globby || mod.default?.globby || mod.default || mod;
   if (typeof fn !== 'function') {
     throw new Error('Failed to import globby function');
   }
   return fn(patterns, options);
 }
-import { stat, access } from 'fs/promises';
+import { stat, access, opendir } from 'fs/promises';
+import { existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import * as path from 'path';
 import { logger } from '../../utils/logger';
 
@@ -151,6 +157,28 @@ export class FileDiscovery {
     return segments.some(segment => this.hardExcludedSegments.has(segment));
   }
 
+  // A flat directory containing only ordinary source names cannot contain
+  // ignore rules or match a generated-file exclusion. Bound the probe and
+  // defer to globby for every dotfile, link, directory or ambiguous name.
+  private async flatSources(): Promise<string[] | undefined> {
+    if (process.env.JEST_WORKER_ID) return;
+    const names: string[] = [];
+    try {
+      for await (const entry of await opendir(this.basePath)) {
+        if (
+          !entry.isFile() ||
+          names.length >= 128 ||
+          !/^[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|go|rs|java)$/.test(entry.name)
+        )
+          return;
+        names.push(entry.name);
+      }
+      return names;
+    } catch {
+      return;
+    }
+  }
+
   /**
    * Discover all parseable source files in the project
    */
@@ -226,12 +254,17 @@ export class FileDiscovery {
 
       // OS files
       '.DS_Store',
+      '.DS_Store/**',
       'Thumbs.db',
+      'Thumbs.db/**',
 
       // Lock files and package managers
       'package-lock.json',
+      'package-lock.json/**',
       'yarn.lock',
+      'yarn.lock/**',
       'pnpm-lock.yaml',
+      'pnpm-lock.yaml/**',
 
       // Test and generated files (relaxed for project hints)
       '**/*.min.js',
@@ -504,16 +537,21 @@ export class FileDiscovery {
         throw error;
       }
 
-      const filePaths = await runGlobby(patterns, {
-        cwd: this.basePath,
-        ignore: ignorePatterns,
-        gitignore: true,
-        ignoreFiles: ['.gitignore', '.cursorignore', '.vscodeignore', '.ambianceignore'],
-        absolute: false,
-        onlyFiles: true,
-        followSymbolicLinks: false,
-        suppressErrors: true,
-      });
+      const filePaths =
+        (await this.flatSources()) ??
+        (await runGlobby(patterns, {
+          cwd: this.basePath,
+          ignore: ignorePatterns,
+          // These are already globs or individual files. Expanding directories
+          // stats hundreds of patterns (including every ignore) on each lookup.
+          expandDirectories: false,
+          gitignore: true,
+          ignoreFiles: ['.gitignore', '.cursorignore', '.vscodeignore', '.ambianceignore'],
+          absolute: false,
+          onlyFiles: true,
+          followSymbolicLinks: false,
+          suppressErrors: true,
+        }));
 
       const initiallyHardExcluded = filePaths.filter(filePath =>
         this.isHardExcludedPath(filePath)
@@ -550,11 +588,11 @@ export class FileDiscovery {
       let sizeFilteredCount = 0;
       let hardExcludedCount = initiallyHardExcluded;
 
-      for (const filePath of filePathsToProcess) {
+      const inspect = async (filePath: string): Promise<FileInfo | undefined> => {
         try {
           if (this.isHardExcludedPath(filePath)) {
             hardExcludedCount++;
-            continue;
+            return;
           }
           // 🔑 Use baseDir (temp fixture dir) for path resolution, not project root
           const absPath = this.toAbsolute(filePath, this.basePath);
@@ -563,7 +601,7 @@ export class FileDiscovery {
           // Skip files that are too large
           if (fileStats.size > this.maxFileSize) {
             sizeFilteredCount++;
-            continue;
+            return;
           }
 
           const ext = path.extname(absPath).toLowerCase();
@@ -571,24 +609,30 @@ export class FileDiscovery {
           // Skip unsupported extensions (but allow README files)
           if (!this.supportedExtensions.includes(ext) && !absPath.includes('README')) {
             extensionFilteredCount++;
-            continue;
+            return;
           }
 
           const language = LANGUAGE_MAP[ext] || 'unknown';
 
-          fileInfos.push({
+          return {
             absPath, // 🔑 Store absolute path
             relPath: path.relative(this.basePath, absPath), // Relative for reporting only
             size: fileStats.size,
             ext,
             language,
-          });
+          };
         } catch (error) {
           logger.warn('Failed to process file during discovery', {
             filePath,
             error: (error as Error).message,
           });
         }
+      };
+      // Preserve discovery order regardless of completion order.
+      const batchSize = 16;
+      for (let i = 0; i < filePathsToProcess.length; i += batchSize) {
+        const batch = await Promise.all(filePathsToProcess.slice(i, i + batchSize).map(inspect));
+        for (const info of batch) if (info) fileInfos.push(info);
       }
 
       // Enhanced logging to track each stage as recommended in errorsfixes.md

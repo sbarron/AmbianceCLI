@@ -18,7 +18,7 @@ import * as crypto from 'crypto';
 import Database from 'better-sqlite3';
 import { readPackedProject, packedSearch, supportsPackedSearch } from './packedQualityIndex';
 import { logger } from '../utils/logger';
-import { getLocalRetrievalProfile } from './localRetrievalProfile';
+import { getLocalRetrievalProfile, qwenSearchBackend } from './localRetrievalProfile';
 
 import {
   QuantizedEmbedding,
@@ -1013,7 +1013,7 @@ export class LocalEmbeddingStorage {
 
   async getPackedQualityProject(projectId: string) {
     const profile = getLocalRetrievalProfile();
-    const backend = process.env.AMBIANCE_QWEN_SEARCH ?? 'vector';
+    const backend = qwenSearchBackend();
     if (!profile || backend !== 'vector' || !supportsPackedSearch()) return;
     await this.initializeDatabase();
     // An uncommitted writer must see its own rows through the original connection.
@@ -1620,8 +1620,39 @@ export class LocalEmbeddingStorage {
   }
 
   /**
-   * List all files for a project
+   * Read freshness metadata and chunk presence together.
    */
+  async listProjectFilesForSync(projectId: string) {
+    if (!this.initialized) await this.initializeDatabase();
+    if (!this.db) throw new Error('Database not initialized');
+
+    // One snapshot, one indexed existence probe per file. Sync only needs
+    // zero versus nonzero, never the aggregate counts or most recent chunk.
+    const rows = this.db.prepare(`
+      SELECT f.id, f.path, f.hash, f.last_modified, f.file_size, f.chunk_layout_version,
+        EXISTS(SELECT 1 FROM embeddings e
+               WHERE e.project_id = f.project_id AND e.file_id = f.id) AS has_chunks
+      FROM files f WHERE f.project_id = ? ORDER BY f.path
+    `).all(projectId) as Array<{
+      id: string;
+      path: string;
+      hash: string;
+      last_modified: string;
+      file_size: number;
+      chunk_layout_version: number | null;
+      has_chunks: number;
+    }>;
+    return rows.map(row => ({
+      id: row.id,
+      path: row.path,
+      hash: row.hash,
+      lastModified: new Date(row.last_modified),
+      fileSize: row.file_size,
+      chunkLayoutVersion: row.chunk_layout_version,
+      hasChunks: !!row.has_chunks,
+    }));
+  }
+
   async listProjectFiles(projectId: string): Promise<FileMetadata[]> {
     if (!this.initialized) {
       await this.initializeDatabase();

@@ -34,10 +34,17 @@ import {
   getDefaultLocalProvider,
   EmbeddingResult,
 } from './localEmbeddingProvider';
+import { QwenEmbeddingProvider } from './qwenEmbeddingProvider';
 import { ProjectIdentifier } from './projectIdentifier';
 import { DEFAULT_EMBEDDING_CHUNK_SIZE, EMBEDDING_CHUNK_LAYOUT_VERSION } from './embeddingDefaults';
 import { getLocalRetrievalProfile } from './localRetrievalProfile';
 import { isTurboQuantized } from './quantization';
+
+export interface PreparedQuery {
+  text: string;
+  provider: QwenEmbeddingProvider;
+  result: Promise<EmbeddingResult>;
+}
 
 /**
  * Simple semaphore implementation for concurrency control
@@ -1215,11 +1222,32 @@ export class LocalEmbeddingGenerator {
     );
   }
 
+  // Only overlap an already-running worker with filesystem I/O. Cold starts
+  // and incompatible profiles keep their normal lazy initialization order.
+  prepareQualityQuery(text: string): PreparedQuery | undefined {
+    const provider = this.localProvider;
+    if (
+      process.env.AMBIANCE_QWEN_OVERLAP === '0' ||
+      !(provider instanceof QwenEmbeddingProvider) ||
+      !provider.isWarm ||
+      provider.getCacheIdentity() !== getLocalRetrievalProfile()?.identity
+    )
+      return;
+    const result = provider.generateQueryEmbedding(text);
+    // Sync or compatibility checks can outlive (or supersede) a rejected encode.
+    void result.catch(() => undefined);
+    return { text, provider, result };
+  }
+
   /**
    * Generate a single query embedding using the same model as stored embeddings
    * Falls back to current config if stored model is not accessible
    */
-  async generateQueryEmbedding(text: string, projectId?: string): Promise<number[]> {
+  async generateQueryEmbedding(
+    text: string,
+    projectId?: string,
+    prepared?: PreparedQuery
+  ): Promise<number[]> {
     if (!LocalEmbeddingStorage.isEnabled()) {
       throw new Error('Local embeddings not enabled - set USE_LOCAL_EMBEDDINGS=true');
     }
@@ -1236,6 +1264,8 @@ export class LocalEmbeddingGenerator {
           throw new Error('The local quality index is incompatible. Rebuild its profile index.');
       }
       if (!this.localProvider) this.localProvider = getDefaultLocalProvider();
+      if (prepared?.provider === this.localProvider && prepared.text === text)
+        return (await prepared.result).embedding;
       return (await this.localProvider.generateQueryEmbedding!(text)).embedding;
     }
 

@@ -17,7 +17,9 @@ import { logger } from '../utils/logger';
 import { LocalEmbeddingGenerator, GenerationOptions } from './embeddingGenerator';
 import { LocalEmbeddingStorage, SimilarChunk } from './embeddingStorage';
 import { semanticCompactor } from '../core/compactor/semanticCompactor';
-import { packedSearch } from './packedQualityIndex';
+import { currentSource } from './currentSource';
+import { getLocalRetrievalProfile } from './localRetrievalProfile';
+import { qualityCandidates } from './localHybridRetrieval';
 import { ProjectIdentifier } from './projectIdentifier';
 import { openaiService } from '../core/openaiService';
 import { compileExcludePatterns, isExcludedPath } from '../tools/utils/toolHelpers';
@@ -30,6 +32,7 @@ export interface EnhancedContextOptions {
   format?: 'xml' | 'structured' | 'compact' | 'enhanced';
   excludePatterns?: string[];
   focusFiles?: string[];
+  semanticExclusions?: RegExp[];
 
   // Embedding options
   useEmbeddings?: boolean;
@@ -59,6 +62,7 @@ export interface EnhancedContextResult {
     compressionRatio: number;
     embeddingsUsed: boolean;
     similarChunksFound: number;
+    searchBackend?: string;
     embeddingStats?: {
       totalEmbeddings: number;
       searchTime: number;
@@ -439,19 +443,33 @@ Try using a more specific directory or check the project path.`;
 
     // Search for similar chunks (get more than we need to see what's available)
     const limit = Math.max(options.maxSimilarChunks || 10, 20);
-    const packed = await this.embeddingStorage.getPackedQualityProject(actualProjectId);
     let allSimilarChunks: SimilarChunk[];
-    if (packed) {
-      const excludes = compileExcludePatterns(options.excludePatterns);
+    let searchBackend: string | undefined;
+    if (getLocalRetrievalProfile()) {
+      const packed = await this.embeddingStorage.getPackedQualityProject(actualProjectId);
+      const rows =
+        packed?.chunks ?? (await this.embeddingStorage.getProjectEmbeddings(actualProjectId));
+      const excludes =
+        options.semanticExclusions ?? compileExcludePatterns(options.excludePatterns);
       const focusPaths = options.focusFiles?.map(focus => focus.replace(/\\/g, '/'));
-      const eligible = packed.chunks.filter(chunk => {
+      const eligible = rows.filter(chunk => {
         const file = chunk.filePath.replace(/\\/g, '/');
         return (
           !isExcludedPath(file, excludes) &&
           (!focusPaths?.length || focusPaths.some(focus => file.includes(focus)))
         );
       });
-      allSimilarChunks = packedSearch(packed, queryEmbedding, eligible, limit, 0);
+      const { dense, backend } = await qualityCandidates(
+        this.embeddingStorage,
+        actualProjectId,
+        packed,
+        eligible.length === rows.length ? rows : eligible,
+        queryEmbedding,
+        limit
+      );
+      const current = currentSource(options.projectPath);
+      allSimilarChunks = dense.filter(hit => current(hit.chunk));
+      searchBackend = backend;
     } else {
       allSimilarChunks = await this.embeddingStorage.searchSimilarEmbeddings(
         actualProjectId,
@@ -572,6 +590,7 @@ Try using a more specific directory or check the project path.`;
           : 1,
         embeddingsUsed: true,
         similarChunksFound: similarChunks.length,
+        searchBackend,
         embeddingStats: {
           totalEmbeddings: stats.totalChunks,
           searchTime,
