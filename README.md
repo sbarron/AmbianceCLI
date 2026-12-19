@@ -8,9 +8,9 @@ Ask a code question and get ranked source locations, key symbols, and configurat
 
 ![ambiance context demo](https://raw.githubusercontent.com/sbarron/AmbianceCLI/master/demo/context-scenario-c-demo.gif)
 
-## What's new in 0.8.0-rc.4
+## What's new in 0.8.0-rc.5
 
-On Node 22.12 or later, set `AMBIANCE_QWEN_SEARCH=vector` to try Ambiance Vector 0.5.0 with the optional Qwen profile. Existing SQLite indexes open directly. The original scorer remains the default. See the [profile guide](docs/local-quality-profile.md) for compatibility and rollback.
+The optional Qwen profile now uses Ambiance Vector 0.5.0 by default on Node 22.12 or later. Existing SQLite indexes open directly. Older Node versions and installations without Vector use the legacy scorer. Set `AMBIANCE_QWEN_SEARCH=legacy` to select it explicitly. See the [profile guide](docs/local-quality-profile.md) for compatibility and rollback.
 
 ## Earlier 0.7.0 update
 

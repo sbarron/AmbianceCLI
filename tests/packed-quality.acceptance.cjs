@@ -93,13 +93,14 @@ test('packed BLOBs preserve eligibility, ties, cutoffs, committed state and lega
   process.env.AMBIANCE_QWEN_SEARCH = 'legacy';
   assert.equal(await reader.getPackedQualityProject('a'), undefined);
   delete process.env.AMBIANCE_QWEN_SEARCH;
-  assert.equal(await reader.getPackedQualityProject('a'), undefined);
+  const automatic = await reader.getPackedQualityProject('a');
+  assert.equal(automatic.chunks.length, 61);
   process.env.AMBIANCE_QWEN_SEARCH = 'vector';
   process.env.AMBIANCE_LOCAL_PROFILE = 'default';
   assert.equal(await reader.getPackedQualityProject('a'), undefined);
   process.env.AMBIANCE_LOCAL_PROFILE = 'qwen3';
   const first = await reader.getPackedQualityProject('a');
-  assert.equal(first.chunks.length, 61);
+  assert.equal(first, automatic);
   assert.equal(await reader.getPackedQualityProject('a'), first);
   const score = (p, vs = v, k = 50, threshold = 0, allowed = p.chunks) =>
     packedSearch(p, vs, allowed, k, threshold);

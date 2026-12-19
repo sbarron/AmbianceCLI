@@ -24,7 +24,7 @@ const fingerprint = crypto.createHash('sha256').update(identity).digest('hex').s
 
 // Search choice does not affect the document codec or the index identity.
 export function qwenSearchBackend() {
-  const choice = process.env.AMBIANCE_QWEN_SEARCH;
+  const choice = process.env.AMBIANCE_QWEN_SEARCH ?? 'vector';
   return choice === 'vector' || choice === 'bounded' ? choice : 'legacy';
 }
 

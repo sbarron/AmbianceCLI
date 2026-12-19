@@ -94,8 +94,8 @@ setting leaves CPU indexing at four threads and does not affect CUDA.
 
 ## Packed search and rollback
 
-The optional Qwen profile keeps its existing scorer by default. On Node 22.12 or later, set `AMBIANCE_QWEN_SEARCH=vector` to load Ambiance Vector 0.5.0 on demand. It reads the existing 512-dimensional Turbo4 rows with dense rotation and seed 42. No migration or re-embedding is required. Earlier Node 22 releases and installations without the optional dependency retain the original scorer. Existing profile compatibility checks still apply.
+On Node 22.12 or later, the optional Qwen profile loads Ambiance Vector 0.5.0 on demand by default. CPU query encoding still uses four threads unless overridden. It reads the existing 512-dimensional Turbo4 rows with dense rotation and seed 42. No migration or re-embedding is required. Earlier Node 22 releases and installations without the optional dependency retain the original scorer. Existing profile compatibility checks still apply.
 
-Set `AMBIANCE_QWEN_SEARCH=legacy` or unset the variable and restart to roll back. `AMBIANCE_QWEN_SEARCH=bounded` selects the same raw scorer with a bounded candidate list for comparison. Check `metadata.searchBackend` in a semantic context response to see what ran.
+Set `AMBIANCE_QWEN_SEARCH=legacy` and restart to roll back. Unset the variable and restart to restore automatic selection. `AMBIANCE_QWEN_SEARCH=bounded` selects the same raw scorer with a bounded candidate list for comparison. Check `metadata.searchBackend` in a semantic context response to see what ran.
 
 SQLite remains authoritative. The reader retains one project and checks committed changes on every search. Vector normalizes reconstructed lengths, so threshold crossings and top-50 membership may change. Hybrid retrieval uses the original scores to order those candidates before combining them with BM25.
