@@ -1,0 +1,31 @@
+# Keep packaged assets consistent across Git clients.
+* text=auto
+# TypeScript preserves line breaks inside multiline template literals.
+*.ts text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+/src/local/*.py text eol=lf
+/src/local/*-requirements.txt text eol=lf
+
+# Preserve the published line endings of shipped assets and multiline strings.
+/LICENSE text eol=crlf
+/docs/assist-multifile-benchmark.md text eol=crlf
+/docs/discovery-release-candidate.md text eol=crlf
+/docs/graph-routing-benchmark.json text eol=crlf
+/docs/release-acceptance-2026-11-13.md text eol=crlf
+/skills/ambiance/AGENT_GUIDE.md text eol=crlf
+/skills/ambiance/DOCUMENTATION_SUMMARY.md text eol=crlf
+/skills/ambiance/README.md text eol=crlf
+/skills/ambiance/SKILL.md text eol=crlf
+/skills/ambiance/capabilities.json text eol=crlf
+/skills/ambiance/recipes/explore.json text eol=crlf
+/skills/ambiance/recipes/handoff-evidence.json text eol=crlf
+/skills/ambiance/recipes/handoff-list.json text eol=crlf
+/skills/ambiance/recipes/handoff-show.json text eol=crlf
+/skills/ambiance/references/hybrid-context.md text eol=crlf
+/skills/ambiance/workflows/understand.json text eol=crlf
+/src/local/enhancedSemanticCompactor.ts text eol=crlf
+/src/tools/aiTools/aiSemanticCompact.ts text eol=crlf
+# This guide contains mixed line endings in the published package.
+/skills/ambiance/TROUBLESHOOTING.md -text whitespace=cr-at-eol

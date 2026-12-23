@@ -1,0 +1,332 @@
+{
+  "protocol": "0bde246f8fc75c2e0f7156854595cd1eccb697c3d256ce7a10c40d90e7a22af4",
+  "supplemental": "ba30a80a7ee0ce37c1f55b1ed9520d48019c67be9ed3871927f2ff3e2db72f0f",
+  "seed": 66271,
+  "rounds": 5,
+  "arms": {
+    "before": {
+      "runtime": "c2c765db31397eabe92c655021c1fd9ad1bc43e897bea344f830e255242eeda2",
+      "builds": [
+        {
+          "wallMs": 8308.483,
+          "files": 144,
+          "parsed": 144,
+          "rebound": 144,
+          "generation": 2
+        },
+        {
+          "wallMs": 6077.777,
+          "files": 176,
+          "parsed": 176,
+          "rebound": 176,
+          "generation": 2
+        },
+        {
+          "wallMs": 2970.636,
+          "files": 70,
+          "parsed": 70,
+          "rebound": 70,
+          "generation": 2
+        },
+        {
+          "wallMs": 6709.616,
+          "files": 254,
+          "parsed": 254,
+          "rebound": 254,
+          "generation": 2
+        },
+        {
+          "wallMs": 9466.588,
+          "files": 511,
+          "parsed": 511,
+          "rebound": 511,
+          "generation": 2
+        },
+        {
+          "wallMs": 1708.96,
+          "files": 40,
+          "parsed": 40,
+          "rebound": 40,
+          "generation": 11
+        }
+      ],
+      "noop": {
+        "wallMs": 2714.537,
+        "files": 40,
+        "parsed": 0,
+        "rebound": 0,
+        "generation": 13
+      },
+      "edit": {
+        "wallMs": 1743.939,
+        "files": 40,
+        "parsed": 10,
+        "rebound": 10,
+        "generation": 14
+      },
+      "all": {
+        "tasks": 116,
+        "correct": 110,
+        "available": 111,
+        "p50": 11.462,
+        "p95": 23.912,
+        "msPerSuite": 1453.293,
+        "responseTokens": 67820,
+        "requestTokens": 9341,
+        "misses": [
+          13,
+          15,
+          22,
+          36,
+          37,
+          39
+        ]
+      },
+      "navigation": {
+        "tasks": 24,
+        "correct": 21,
+        "available": 22,
+        "p50": 11.881,
+        "p95": 24.049,
+        "msPerSuite": 353.016,
+        "responseTokens": 11334,
+        "requestTokens": 2052,
+        "misses": [
+          13,
+          15,
+          22
+        ]
+      },
+      "inspection": {
+        "tasks": 32,
+        "correct": 29,
+        "available": 29,
+        "p50": 12.741,
+        "p95": 29.071,
+        "msPerSuite": 496.566,
+        "responseTokens": 22522,
+        "requestTokens": 2599,
+        "misses": [
+          36,
+          37,
+          39
+        ]
+      },
+      "controlled": {
+        "tasks": 60,
+        "correct": 60,
+        "available": 60,
+        "p50": 10.738,
+        "p95": 13.611,
+        "msPerSuite": 603.711,
+        "responseTokens": 33933,
+        "requestTokens": 4690,
+        "misses": []
+      },
+      "transfer": {
+        "tasks": 12,
+        "correct": 7,
+        "available": 7,
+        "p50": 22.391,
+        "p95": 31.893,
+        "msPerSuite": 272.979,
+        "responseTokens": 13158,
+        "requestTokens": 1092,
+        "misses": [
+          116,
+          122,
+          124,
+          125,
+          126
+        ]
+      },
+      "follow": {
+        "tasks": 24,
+        "correct": 21,
+        "available": 24,
+        "p50": 125.729,
+        "p95": 225.569,
+        "msPerSuite": 3191.057,
+        "responseTokens": 26397,
+        "requestTokens": 5245,
+        "misses": [
+          13,
+          15,
+          22
+        ]
+      }
+    },
+    "after": {
+      "runtime": "9da287a7e74a6d6eda76fa56007682425d814dcb5b89410b3efcf09d297100ce",
+      "builds": [
+        {
+          "wallMs": 5698.909,
+          "files": 144,
+          "parsed": 144,
+          "rebound": 144,
+          "generation": 3
+        },
+        {
+          "wallMs": 6258.16,
+          "files": 176,
+          "parsed": 176,
+          "rebound": 176,
+          "generation": 3
+        },
+        {
+          "wallMs": 4743.445,
+          "files": 70,
+          "parsed": 70,
+          "rebound": 70,
+          "generation": 3
+        },
+        {
+          "wallMs": 6543.382,
+          "files": 254,
+          "parsed": 254,
+          "rebound": 254,
+          "generation": 3
+        },
+        {
+          "wallMs": 9566.963,
+          "files": 511,
+          "parsed": 511,
+          "rebound": 511,
+          "generation": 3
+        },
+        {
+          "wallMs": 2144.589,
+          "files": 40,
+          "parsed": 40,
+          "rebound": 40,
+          "generation": 8
+        }
+      ],
+      "noop": {
+        "wallMs": 1739.843,
+        "files": 40,
+        "parsed": 0,
+        "rebound": 0,
+        "generation": 8
+      },
+      "edit": {
+        "wallMs": 2907.34,
+        "files": 40,
+        "parsed": 10,
+        "rebound": 10,
+        "generation": 9
+      },
+      "all": {
+        "tasks": 116,
+        "correct": 112,
+        "available": 113,
+        "p50": 10.747,
+        "p95": 23.648,
+        "msPerSuite": 1378.424,
+        "responseTokens": 58364,
+        "requestTokens": 9341,
+        "misses": [
+          15,
+          36,
+          37,
+          39
+        ]
+      },
+      "navigation": {
+        "tasks": 24,
+        "correct": 23,
+        "available": 24,
+        "p50": 11.528,
+        "p95": 23.928,
+        "msPerSuite": 343.857,
+        "responseTokens": 9545,
+        "requestTokens": 2052,
+        "misses": [
+          15
+        ]
+      },
+      "inspection": {
+        "tasks": 32,
+        "correct": 29,
+        "available": 29,
+        "p50": 11.825,
+        "p95": 28.46,
+        "msPerSuite": 473.727,
+        "responseTokens": 19440,
+        "requestTokens": 2599,
+        "misses": [
+          36,
+          37,
+          39
+        ]
+      },
+      "controlled": {
+        "tasks": 60,
+        "correct": 60,
+        "available": 60,
+        "p50": 9.88,
+        "p95": 12.461,
+        "msPerSuite": 555.979,
+        "responseTokens": 29375,
+        "requestTokens": 4690,
+        "misses": []
+      },
+      "transfer": {
+        "tasks": 12,
+        "correct": 7,
+        "available": 7,
+        "p50": 21.287,
+        "p95": 29.727,
+        "msPerSuite": 268.475,
+        "responseTokens": 11196,
+        "requestTokens": 1092,
+        "misses": [
+          116,
+          122,
+          124,
+          125,
+          126
+        ]
+      },
+      "follow": {
+        "tasks": 24,
+        "correct": 23,
+        "available": 24,
+        "p50": 29.48,
+        "p95": 138.347,
+        "msPerSuite": 1150.599,
+        "responseTokens": 23972,
+        "requestTokens": 4522,
+        "misses": [
+          15
+        ]
+      }
+    }
+  },
+  "indexMedianMs": {
+    "before": {
+      "build": 120.65,
+      "unchanged": 83.618,
+      "edited": 125.078
+    },
+    "after": {
+      "build": 81.634,
+      "unchanged": 82.798,
+      "edited": 68.002
+    }
+  },
+  "indexRounds": 10,
+  "embeddings": false,
+  "tokenizer": "o200k_base",
+  "source": {
+    "routing": "6ca64e78be878b496ba5681c7fbcde08110fb2f03f540ac2633ad17f3a78dafd",
+    "sync": "c32cd8d47af1974f6040618a5a0cd2b1f6059dbc4abc089e0650c1b85c014e84"
+  },
+  "units": "Median response and request token totals per suite. Milliseconds for warm p50, p95 and median suite duration. One-up CLI build and sync times include process startup.",
+  "grading": "Navigation first N files and top five availability, precise source ranges for inspections, first N refs with verified returned files for follow. Follow available counts complete read deliveries.",
+  "environment": {
+    "runtime": "Node.js 22.12.0",
+    "host": "Windows",
+    "harness": "Python 3.12.6"
+  }
+}

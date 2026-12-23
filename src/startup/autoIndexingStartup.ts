@@ -19,7 +19,6 @@ import { logger } from '../utils/logger';
 import { apiClient } from '../client/apiClient';
 import { ProjectIdentifier } from '../local/projectIdentifier';
 import * as fs from 'fs';
-import * as path from 'path';
 
 export class AutoIndexingStartup {
   private static instance: AutoIndexingStartup;
@@ -73,29 +72,8 @@ export class AutoIndexingStartup {
     }
 
     try {
-      // Skip automatic indexing during build processes and when running npm scripts
-      const buildLockFile = path.join(process.cwd(), '.build-lock');
-      const buildLockExists = fs.existsSync(buildLockFile);
-      const isExplicitSkip = process.env.AMBIANCE_SKIP_INDEXING === '1';
-      const isBuildProcess = buildLockExists || isExplicitSkip;
-
-      logger.debug('🔍 Build process check', {
-        buildLockFile,
-        buildLockExists,
-        isExplicitSkip,
-        cwd: process.cwd(),
-        argv: process.argv.slice(0, 3),
-      });
-
-      if (isBuildProcess) {
-        logger.debug('🔨 Build process or npm script detected - skipping automatic indexing', {
-          buildLockExists,
-          isExplicitSkip,
-          npmLifecycleEvent: process.env.npm_lifecycle_event,
-          cwd: process.cwd(),
-          mainModule: process.mainModule?.filename,
-          argv: process.argv.slice(0, 3),
-        });
+      if (process.env.AMBIANCE_SKIP_INDEXING === '1') {
+        logger.debug('Skipping automatic indexing because AMBIANCE_SKIP_INDEXING is set');
         this.startupComplete = true;
         return;
       }

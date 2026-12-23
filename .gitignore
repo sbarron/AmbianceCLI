@@ -81,3 +81,11 @@ demo/scenario-b/
 demo/scenario-c/
 demo/scenario-d/
 demo/scenario-e/
+
+# Local runtime state, test output and release archives
+.ambiance/
+__pycache__/
+*.py[co]
+/debug.log
+/jest-results.json
+/docs/research/*.zip

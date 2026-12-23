@@ -3,14 +3,38 @@ import type { HandoffCommandArgs } from './handoff/service';
 
 export const runtimeApiVersion = 1;
 export const runtimeCapabilities = {
+  localCodeGraph: {
+    sourceAware: true,
+    autoRouting: true,
+    backends: ['none', 'index'],
+    version: 1,
+    operations: [
+      'graphStatus',
+      'discover',
+      'inspect',
+      'callers',
+      'callees',
+      'dependencies',
+      'references',
+      'path',
+      'impact',
+    ],
+  },
   localRetrievalProfiles: ['default', 'qwen3'] as const,
   lazyEmbeddingProviders: true,
   configurableQwenIdleTimeout: true,
+  structuredEvidence: true,
+  explorationHarness: 2,
+  editAssistance: 1,
+  sourceLineEndings: 1,
 };
 export const runtimeVersion: string = require('@jackjackstudios/ambiance-cli/package.json').version;
 
 /** Release runtime-owned model workers when the host adapter shuts down. */
 export async function disposeRuntime(): Promise<void> {
+  if (require.cache[require.resolve('./graph/freshness')])
+    (await import('./graph/freshness')).stopWatching();
+  if (!require.cache[require.resolve('../local/localEmbeddingProvider')]) return;
   const { disposeDefaultProvider } = await import('../local/localEmbeddingProvider');
   await disposeDefaultProvider();
 }
@@ -50,7 +74,7 @@ export async function executeRuntime(
   const { signal } = options;
   if (signal?.aborted) throw cancellationError();
   let onAbort: (() => void) | undefined;
-  const work = dispatch(operation, { ...input });
+  const work = dispatch(operation, { ...input }, signal);
   try {
     if (!signal) return await work;
     const cancelled = new Promise<never>((_, reject) => {
@@ -70,7 +94,11 @@ function cancellationError(): Error {
   return error;
 }
 
-async function dispatch(operation: RuntimeOperation, args: Record<string, any>): Promise<any> {
+async function dispatch(
+  operation: RuntimeOperation,
+  args: Record<string, any>,
+  signal?: AbortSignal
+): Promise<any> {
   // Resolve against an explicit workspace without mutating cwd or process.env per request.
   const path = await import('path');
   const projectPath = path.resolve(
@@ -83,7 +111,7 @@ async function dispatch(operation: RuntimeOperation, args: Record<string, any>):
     (args.useEmbeddings !== true && process.env.USE_LOCAL_EMBEDDINGS === 'false');
   switch (operation) {
     case 'explore':
-      return (await import('./context/explore')).handleExplore(args as any);
+      return (await import('./context/explore')).handleExplore(args as any, signal);
     case 'context': {
       const { handleSemanticCompact } = await import('./context/semanticCompact');
       return handleSemanticCompact({

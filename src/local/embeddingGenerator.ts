@@ -1982,17 +1982,13 @@ export class LocalEmbeddingGenerator {
     errors: string[];
   }> {
     // Check if we're in a build process and skip indexing
-    const buildLockFile = path.join(projectPath, '.build-lock');
     const isBuildProcess =
-      fs.existsSync(buildLockFile) ||
       process.env.AMBIANCE_SKIP_INDEXING === '1' ||
       process.env.npm_lifecycle_event === 'build' ||
       process.env.npm_lifecycle_event === 'prebuild';
 
     if (isBuildProcess) {
       logger.info('🔨 Build process detected - skipping embedding updates', {
-        buildLockFile,
-        buildLockExists: fs.existsSync(buildLockFile),
         AMBIANCE_SKIP_INDEXING: process.env.AMBIANCE_SKIP_INDEXING,
         npm_lifecycle_event: process.env.npm_lifecycle_event,
       });

@@ -1,0 +1,198 @@
+{
+  "verifiedAt": "2026-12-23T19:27:27.895704+00:00",
+  "registry": "https://registry.npmjs.org/",
+  "tag": "latest",
+  "packages": {
+    "cli": {
+      "name": "@jackjackstudios/ambiance-cli",
+      "version": "0.9.0",
+      "files": 446,
+      "sha256": "20e1944e81dbd928040f72f13d3e5daf68aeb005b3d420cddc8c9ec72e17a428",
+      "integrity": "sha512-RxNfU0lq2e1RbZewzqh5r3DtLrIxzIepjBQFTyg7hKhl1Z04qBCBchl1prFgnXUKRjW+jPkRK3t9eV7TMoCGXQ==",
+      "sameDistAsRC2": true,
+      "changes": [
+        "package/package.json",
+        "package/docs/local-graphs.md",
+        "package/README.md"
+      ],
+      "registryURL": "https://registry.npmjs.org/@jackjackstudios/ambiance-cli/-/ambiance-cli-0.9.0.tgz",
+      "readme": {
+        "version": "0.9.0",
+        "published": "2026-12-23T19:15:48.6930000Z",
+        "matchesLocal": true,
+        "readmeUtf8Sha256": "c300b127044d6a296450a72357f08a9c8faa9588a62358160e957126cad450c0"
+      },
+      "cleanInstalls": {
+        "windows": {
+          "date": "2026-12-23T19:21:49.437Z",
+          "kind": "cli",
+          "node": "v22.12.0",
+          "packages": {
+            "cli": {
+              "version": "0.9.0",
+              "integrity": "sha512-RxNfU0lq2e1RbZewzqh5r3DtLrIxzIepjBQFTyg7hKhl1Z04qBCBchl1prFgnXUKRjW+jPkRK3t9eV7TMoCGXQ==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-cli/-/ambiance-cli-0.9.0.tgz"
+            }
+          },
+          "preview": true,
+          "crlf": true,
+          "fixedP0": true,
+          "graph": true,
+          "passed": true
+        },
+        "linux": {
+          "date": "2026-12-23T19:25:22.016Z",
+          "kind": "cli",
+          "node": "v24.24.0",
+          "packages": {
+            "cli": {
+              "version": "0.9.0",
+              "integrity": "sha512-RxNfU0lq2e1RbZewzqh5r3DtLrIxzIepjBQFTyg7hKhl1Z04qBCBchl1prFgnXUKRjW+jPkRK3t9eV7TMoCGXQ==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-cli/-/ambiance-cli-0.9.0.tgz"
+            }
+          },
+          "preview": true,
+          "crlf": true,
+          "fixedP0": true,
+          "graph": true,
+          "passed": true
+        }
+      }
+    },
+    "mcp": {
+      "name": "@jackjackstudios/ambiance-mcp",
+      "version": "0.6.0",
+      "files": 15,
+      "sha256": "1141644dc5313a1cfb48fc777b23fa3d0d22dbc8d92896707a522ddc9a6b671a",
+      "integrity": "sha512-GMF5YUEQSPNTlCPh8JGP9kI3sa8c94MCpLYWyizWL7QNYpIgRFGQlwJDxbJ3zfaO2LRhTf2017/vwpbRu86n7w==",
+      "sameDistAsRC2": true,
+      "changes": [
+        "package/package.json",
+        "package/docs/local-graphs.md",
+        "package/README.md"
+      ],
+      "registryURL": "https://registry.npmjs.org/@jackjackstudios/ambiance-mcp/-/ambiance-mcp-0.6.0.tgz",
+      "readme": {
+        "version": "0.6.0",
+        "published": "2026-12-23T19:24:51.7800000Z",
+        "matchesLocal": true,
+        "readmeUtf8Sha256": "38deb0c86b9557d24d87b30b8ae832472a748931974c9039fd4bdd1ba8bbae70"
+      },
+      "cleanInstalls": {
+        "windows": {
+          "date": "2026-12-23T19:26:40.704Z",
+          "kind": "mcp",
+          "node": "v22.12.0",
+          "packages": {
+            "cli": {
+              "version": "0.9.0",
+              "integrity": "sha512-RxNfU0lq2e1RbZewzqh5r3DtLrIxzIepjBQFTyg7hKhl1Z04qBCBchl1prFgnXUKRjW+jPkRK3t9eV7TMoCGXQ==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-cli/-/ambiance-cli-0.9.0.tgz"
+            },
+            "mcp": {
+              "version": "0.6.0",
+              "integrity": "sha512-GMF5YUEQSPNTlCPh8JGP9kI3sa8c94MCpLYWyizWL7QNYpIgRFGQlwJDxbJ3zfaO2LRhTf2017/vwpbRu86n7w==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-mcp/-/ambiance-mcp-0.6.0.tgz"
+            }
+          },
+          "preview": true,
+          "crlf": true,
+          "fixedP0": true,
+          "graph": true,
+          "stdio": {
+            "success": true,
+            "tools": 10,
+            "contextResponseChars": [
+              1236,
+              1236
+            ],
+            "stdoutProtocolErrors": 0
+          },
+          "passed": true
+        },
+        "linux": {
+          "date": "2026-12-23T19:27:07.154Z",
+          "kind": "mcp",
+          "node": "v24.24.0",
+          "packages": {
+            "cli": {
+              "version": "0.9.0",
+              "integrity": "sha512-RxNfU0lq2e1RbZewzqh5r3DtLrIxzIepjBQFTyg7hKhl1Z04qBCBchl1prFgnXUKRjW+jPkRK3t9eV7TMoCGXQ==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-cli/-/ambiance-cli-0.9.0.tgz"
+            },
+            "mcp": {
+              "version": "0.6.0",
+              "integrity": "sha512-GMF5YUEQSPNTlCPh8JGP9kI3sa8c94MCpLYWyizWL7QNYpIgRFGQlwJDxbJ3zfaO2LRhTf2017/vwpbRu86n7w==",
+              "resolved": "https://registry.npmjs.org/@jackjackstudios/ambiance-mcp/-/ambiance-mcp-0.6.0.tgz"
+            }
+          },
+          "preview": true,
+          "crlf": true,
+          "fixedP0": true,
+          "graph": true,
+          "stdio": {
+            "success": true,
+            "tools": 10,
+            "contextResponseChars": [
+              962,
+              962
+            ],
+            "stdoutProtocolErrors": 0
+          },
+          "passed": true
+        }
+      }
+    }
+  },
+  "tests": {
+    "local": {
+      "cliSource": "local-tarball",
+      "success": true,
+      "tools": 10,
+      "discovery": {
+        "matchedRankedTargets": 2,
+        "cliReferenceReadOverMcp": true,
+        "graphAndFixedP0": true,
+        "inventory": true
+      },
+      "stdoutProtocolErrors": 0
+    },
+    "registry-cli": {
+      "cliSource": "registry",
+      "success": true,
+      "tools": 10,
+      "discovery": {
+        "matchedRankedTargets": 2,
+        "cliReferenceReadOverMcp": true,
+        "graphAndFixedP0": true,
+        "inventory": true
+      },
+      "stdoutProtocolErrors": 0
+    },
+    "localStress": {
+      "clients": 4,
+      "files": 100,
+      "lookups": 145,
+      "staleChecks": 12,
+      "stops": 20,
+      "conflicts": 3,
+      "restarts": 1,
+      "syncs": 3,
+      "passed": true
+    },
+    "mcpStress": {
+      "clients": 4,
+      "files": 100,
+      "lookups": 145,
+      "staleChecks": 12,
+      "stops": 20,
+      "conflicts": 3,
+      "restarts": 1,
+      "syncs": 3,
+      "passed": true
+    },
+    "lifecycle": 34,
+    "cliGraph": 32,
+    "mcp": 34
+  }
+}

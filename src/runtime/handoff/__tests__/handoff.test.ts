@@ -196,6 +196,7 @@ describe('portable handoffs', () => {
     expect(privateReasoning.results).toEqual([]);
   });
 
+  // This exercises the real repository and evidence pipeline, including cold process startup.
   test('creates a compact, redacted, evidence-linked handoff without changing the source', async () => {
     const sourcePath = path.join(codexRoot, 'codex.jsonl');
     const before = fileHash(sourcePath);
@@ -244,7 +245,7 @@ describe('portable handoffs', () => {
     );
     expect(unwrapped).toBeDefined();
     expect(unwrapped!.text).not.toContain('input_text');
-  });
+  }, 60_000);
 
   test('unwraps JSON content-block tool output and classifies by explicit markers', () => {
     expect(normalizeToolOutput('[{"type":"input_text","text":"Exit code: 0\\nAll good"}]')).toBe(

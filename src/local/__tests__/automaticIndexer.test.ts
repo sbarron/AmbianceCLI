@@ -224,7 +224,11 @@ describe('AutomaticIndexer', () => {
     await jest.advanceTimersByTimeAsync(1);
     expect(update).toHaveBeenCalledTimes(1);
   });
-  it('updates only the changed file', async () => {
+  it('updates the changed file even with a marker left by an older build', async () => {
+    (fs.existsSync as jest.Mock).mockImplementation(file => {
+      const name = path.basename(String(file));
+      return name === '.build-lock' || !name.startsWith('.');
+    });
     await indexer.startWatching(PROJECT, { debounceMs: 100 });
     (fs.readFileSync as jest.Mock).mockReturnValue('edited');
     await emit();

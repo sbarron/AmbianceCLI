@@ -332,18 +332,8 @@ export class AutomaticIndexer {
       return;
     }
 
-    // Check if we're in a build process before starting the watcher
-    const buildLockFile = path.join(process.cwd(), '.build-lock');
-    const buildLockExists = fs.existsSync(buildLockFile);
-    const isExplicitSkip = process.env.AMBIANCE_SKIP_INDEXING === '1';
-    const isBuildProcess = buildLockExists || isExplicitSkip;
-
-    logger.debug(`Checking for build process skips...`);
-
-    if (isBuildProcess) {
-      logger.debug(
-        `Skipping watcher startup due to: buildLockExists=${buildLockExists}, isExplicitSkip=${isExplicitSkip}`
-      );
+    if (process.env.AMBIANCE_SKIP_INDEXING === '1') {
+      logger.debug('Skipping watcher startup because AMBIANCE_SKIP_INDEXING is set');
       return;
     }
 
@@ -360,25 +350,6 @@ export class AutomaticIndexer {
     try {
       watcher = fs.watch(absolutePath, { recursive: true }, async (eventType, filename) => {
         if (!filename) return;
-
-        // AGGRESSIVE BUILD PROCESS CHECK - skip if build lock file exists
-        const buildLockFile = path.join(process.cwd(), '.build-lock');
-        const buildLockExists = fs.existsSync(buildLockFile);
-        logger.debug(
-          `🔍 DEBUG BUILD LOCK: cwd=${process.cwd()}, lockFile=${buildLockFile}, exists=${buildLockExists}, filename=${filename}`
-        );
-        if (buildLockExists) {
-          logger.debug(
-            `🚫🚫🚫 BUILD LOCK FILE DETECTED: ${buildLockFile} exists! Skipping ${filename}`
-          );
-          try {
-            const content = fs.readFileSync(buildLockFile, 'utf8');
-            logger.debug(`🚫🚫🚫 BUILD LOCK CONTENT: "${content}"`);
-          } catch (e) {
-            logger.debug(`🚫🚫🚫 BUILD LOCK READ ERROR: ${e}`);
-          }
-          return;
-        }
 
         const filePath = path.join(absolutePath, filename);
 

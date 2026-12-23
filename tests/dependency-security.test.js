@@ -84,6 +84,30 @@ describe('dependency security boundaries', () => {
       await close(destination);
     }
   });
+  test('Istanbul filters files and its glob honors absolute ignores under braced roots', async () => {
+    const filterPath = require.resolve('test-exclude', {
+      paths: [path.dirname(require.resolve('babel-plugin-istanbul'))],
+    });
+    const TestExclude = require(filterPath);
+    const glob = require(require.resolve('glob', { paths: [path.dirname(filterPath)] }));
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ambiance-coverage-'));
+    try {
+      const folder = '{coverage,tests}';
+      const root = path.join(cwd, folder);
+      fs.mkdirSync(root);
+      fs.writeFileSync(path.join(root, 'app.js'), '');
+      fs.writeFileSync(path.join(root, 'app.test.js'), '');
+
+      const filter = new TestExclude({ cwd, extension: ['.js'], exclude: ['**/*.test.js'] });
+      expect(filter.globSync()).toEqual([`${folder}/app.js`]);
+      await expect(filter.glob()).resolves.toEqual([`${folder}/app.js`]);
+
+      // Resolve glob through Istanbul so a second, outdated copy cannot hide behind Jest's.
+      expect(glob.sync('*.js', { cwd: root, root, ignore: ['/app.test.js'] })).toEqual(['app.js']);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
   test('glob stops directory traversal when cancellation occurs during the first read', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ambiance-glob-abort-'));
     try {

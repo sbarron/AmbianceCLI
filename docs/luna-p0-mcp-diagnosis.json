@@ -1,0 +1,816 @@
+{
+  "benchmark": "luna-p0-benchmark.json",
+  "benchmarkSha256": "244b39bc58c628008e0f1b9e968707540e9837146267ec02c81368e0ce4b470d",
+  "method": "Paired session totals, recorded local bridge duration, and Codex command durationMs. Other seconds are the residual, including orchestration, wait and model time. Command windows are the separate start-to-completion spans and must not be added to durationMs. No overlapping tool spans in these traces.",
+  "sessions": {
+    "oldmcp": [
+      {
+        "id": "immutable-js__immutable-js-2005",
+        "seconds": 105.064226,
+        "modelToolCalls": 12,
+        "toolSeconds": 2.61253,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 102.4517,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 2,
+        "readSelections": {
+          "delivered": 15,
+          "error": 1
+        },
+        "switches": [],
+        "totalTokens": 347366,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 1.711
+      },
+      {
+        "id": "immutable-js__immutable-js-2006",
+        "seconds": 68.303085,
+        "modelToolCalls": 11,
+        "toolSeconds": 1.86976,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 66.43332,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 1,
+        "readSelections": {
+          "delivered": 16,
+          "error": 3
+        },
+        "switches": [],
+        "totalTokens": 240861,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 0.3906
+      },
+      {
+        "id": "preactjs__preact-3345",
+        "seconds": 139.833571,
+        "modelToolCalls": 6,
+        "toolSeconds": 1.61627,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 138.2173,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 1,
+        "readSelections": {
+          "delivered": 9
+        },
+        "switches": [],
+        "totalTokens": 144480,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 0.98534
+      },
+      {
+        "id": "preactjs__preact-3739",
+        "seconds": 38.18124,
+        "modelToolCalls": 4,
+        "toolSeconds": 1.10535,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 37.07589,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 5
+        },
+        "switches": [],
+        "totalTokens": 97744,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 0.46985
+      },
+      {
+        "id": "preactjs__preact-4245",
+        "seconds": 121.193533,
+        "modelToolCalls": 11,
+        "toolSeconds": 2.73458,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 118.45895,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 5,
+          "error": 2
+        },
+        "switches": [],
+        "totalTokens": 218162,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 1.29262
+      },
+      {
+        "id": "vuejs__core-11589",
+        "seconds": 105.695335,
+        "modelToolCalls": 6,
+        "toolSeconds": 3.26492,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 102.43041,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 1,
+        "readSelections": {
+          "delivered": 7,
+          "error": 1
+        },
+        "switches": [],
+        "totalTokens": 153521,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 1.89963
+      },
+      {
+        "id": "vuejs__core-11739",
+        "seconds": 246.794746,
+        "modelToolCalls": 30,
+        "toolSeconds": 8.83526,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 237.95949,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 1,
+        "readSelections": {
+          "delivered": 37,
+          "error": 6
+        },
+        "switches": [],
+        "totalTokens": 1352876,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 3.0663
+      }
+    ],
+    "mcp": [
+      {
+        "id": "immutable-js__immutable-js-2005",
+        "seconds": 115.601081,
+        "modelToolCalls": 5,
+        "toolSeconds": 1.29192,
+        "commands": 3,
+        "shellSeconds": 20.171,
+        "otherSeconds": 94.13816,
+        "reportedCommandWindowSeconds": 21.656,
+        "shellBeforeExhaustion": 3,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 20.171,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 3,
+          "error": 4
+        },
+        "switches": [
+          {
+            "afterCall": 5,
+            "remaining": 1,
+            "selectionErrors": 2,
+            "numTargetsPlusExcerpts": 2
+          }
+        ],
+        "totalTokens": 234159,
+        "taskPassed": true,
+        "commandDurationsMs": [
+          7519,
+          9545,
+          3107
+        ],
+        "firstCallSeconds": 0.48674
+      },
+      {
+        "id": "immutable-js__immutable-js-2006",
+        "seconds": 51.98502,
+        "modelToolCalls": 4,
+        "toolSeconds": 3.2965,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 48.68852,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 3
+        },
+        "switches": [],
+        "totalTokens": 88731,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 2.60157
+      },
+      {
+        "id": "preactjs__preact-3345",
+        "seconds": 126.181688,
+        "modelToolCalls": 5,
+        "toolSeconds": 2.84812,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 123.33357,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 7,
+          "error": 2,
+          "already_delivered": 1
+        },
+        "switches": [],
+        "totalTokens": 148841,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 1.8765
+      },
+      {
+        "id": "preactjs__preact-3739",
+        "seconds": 44.117533,
+        "modelToolCalls": 5,
+        "toolSeconds": 1.51752,
+        "commands": 0,
+        "shellSeconds": 0.0,
+        "otherSeconds": 42.60001,
+        "reportedCommandWindowSeconds": 0,
+        "shellBeforeExhaustion": 0,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 0,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 4
+        },
+        "switches": [],
+        "totalTokens": 117876,
+        "taskPassed": true,
+        "commandDurationsMs": [],
+        "firstCallSeconds": 0.5182
+      },
+      {
+        "id": "preactjs__preact-4245",
+        "seconds": 119.178233,
+        "modelToolCalls": 6,
+        "toolSeconds": 2.92705,
+        "commands": 2,
+        "shellSeconds": 17.599,
+        "otherSeconds": 98.65218,
+        "reportedCommandWindowSeconds": 19.156,
+        "shellBeforeExhaustion": 2,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 17.599,
+        "afterSeconds": 0,
+        "topLevelErrors": 1,
+        "readSelections": {
+          "delivered": 5,
+          "error": 2
+        },
+        "switches": [
+          {
+            "afterCall": 5,
+            "remaining": 1,
+            "selectionErrors": 1,
+            "numTargetsPlusExcerpts": 1
+          }
+        ],
+        "totalTokens": 199130,
+        "taskPassed": true,
+        "commandDurationsMs": [
+          9405,
+          8194
+        ],
+        "firstCallSeconds": 1.7878
+      },
+      {
+        "id": "vuejs__core-11589",
+        "seconds": 133.996989,
+        "modelToolCalls": 6,
+        "toolSeconds": 4.25669,
+        "commands": 1,
+        "shellSeconds": 11.904,
+        "otherSeconds": 117.8363,
+        "reportedCommandWindowSeconds": 12.138,
+        "shellBeforeExhaustion": 1,
+        "shellAfterExhaustion": 0,
+        "beforeSeconds": 11.904,
+        "afterSeconds": 0,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 7,
+          "already_delivered": 1,
+          "error": 1
+        },
+        "switches": [
+          {
+            "afterCall": 5,
+            "remaining": 1,
+            "selectionErrors": 1,
+            "numTargetsPlusExcerpts": 1
+          }
+        ],
+        "totalTokens": 206135,
+        "taskPassed": true,
+        "commandDurationsMs": [
+          11904
+        ],
+        "firstCallSeconds": 2.61849
+      },
+      {
+        "id": "vuejs__core-11739",
+        "seconds": 338.866491,
+        "modelToolCalls": 6,
+        "toolSeconds": 2.09164,
+        "commands": 9,
+        "shellSeconds": 74.079,
+        "otherSeconds": 262.69585,
+        "reportedCommandWindowSeconds": 89.704,
+        "shellBeforeExhaustion": 1,
+        "shellAfterExhaustion": 8,
+        "beforeSeconds": 10.275,
+        "afterSeconds": 63.804,
+        "topLevelErrors": 0,
+        "readSelections": {
+          "delivered": 6,
+          "error": 2
+        },
+        "switches": [
+          {
+            "afterCall": 5,
+            "remaining": 1,
+            "selectionErrors": 0,
+            "numTargetsPlusExcerpts": 0
+          },
+          {
+            "afterCall": 6,
+            "remaining": 0,
+            "selectionErrors": 2,
+            "numTargetsPlusExcerpts": 1
+          }
+        ],
+        "totalTokens": 503041,
+        "taskPassed": true,
+        "commandDurationsMs": [
+          10275,
+          5512,
+          8853,
+          5988,
+          4289,
+          9774,
+          11523,
+          10084,
+          7781
+        ],
+        "firstCallSeconds": 0.73703
+      }
+    ]
+  },
+  "totals": {
+    "oldmcp": {
+      "seconds": 825.06574,
+      "modelToolCalls": 80,
+      "toolSeconds": 22.03867,
+      "commands": 0,
+      "shellSeconds": 0.0,
+      "otherSeconds": 803.02706,
+      "reportedCommandWindowSeconds": 0,
+      "shellBeforeExhaustion": 0,
+      "shellAfterExhaustion": 0,
+      "beforeSeconds": 0,
+      "afterSeconds": 0,
+      "topLevelErrors": 6,
+      "totalTokens": 2555010,
+      "selections": {
+        "delivered": 94,
+        "error": 13
+      },
+      "meanCallSeconds": 0.27548,
+      "firstCallsSeconds": 9.81534,
+      "subsequentCallsSeconds": 12.22333,
+      "medianCallSeconds": 0.17073,
+      "medianShellSeconds": null
+    },
+    "mcp": {
+      "seconds": 929.92704,
+      "modelToolCalls": 37,
+      "toolSeconds": 18.22944,
+      "commands": 15,
+      "shellSeconds": 123.753,
+      "otherSeconds": 787.94459,
+      "reportedCommandWindowSeconds": 142.654,
+      "shellBeforeExhaustion": 7,
+      "shellAfterExhaustion": 8,
+      "beforeSeconds": 59.949,
+      "afterSeconds": 63.804,
+      "topLevelErrors": 1,
+      "totalTokens": 1497913,
+      "selections": {
+        "delivered": 35,
+        "error": 11,
+        "already_delivered": 2
+      },
+      "meanCallSeconds": 0.49269,
+      "firstCallsSeconds": 10.62633,
+      "subsequentCallsSeconds": 7.60311,
+      "medianCallSeconds": 0.23267,
+      "medianShellSeconds": 8.853
+    }
+  },
+  "replay": {
+    "original": {
+      "calls": 37,
+      "topLevelErrors": 1,
+      "selections": {
+        "delivered": 35,
+        "error": 11,
+        "already_delivered": 2
+      },
+      "directRangeOutcomes": [
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 3,
+          "path": "src/Set.js",
+          "start": 190,
+          "requestedEnd": 300,
+          "lastLine": 236,
+          "outcome": "error"
+        },
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 3,
+          "path": "src/OrderedSet.js",
+          "start": 1,
+          "requestedEnd": 100,
+          "lastLine": 63,
+          "outcome": "error"
+        },
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 5,
+          "path": "src/Set.js",
+          "start": 190,
+          "requestedEnd": 250,
+          "lastLine": 236,
+          "outcome": "error"
+        },
+        {
+          "issue": "preactjs__preact-3345",
+          "call": 3,
+          "path": "hooks/src/index.js",
+          "start": 320,
+          "requestedEnd": 390,
+          "lastLine": 380,
+          "outcome": "error"
+        },
+        {
+          "issue": "preactjs__preact-3345",
+          "call": 3,
+          "path": "src/diff/catch-error.js",
+          "start": 1,
+          "requestedEnd": 65,
+          "lastLine": 39,
+          "outcome": "error"
+        },
+        {
+          "issue": "preactjs__preact-4245",
+          "call": 4,
+          "path": "src/create-element.js",
+          "start": 1,
+          "requestedEnd": 130,
+          "lastLine": 102,
+          "outcome": "error"
+        },
+        {
+          "issue": "preactjs__preact-4245",
+          "call": 5,
+          "path": "src/create-element.js",
+          "start": 1,
+          "requestedEnd": 110,
+          "lastLine": 102,
+          "outcome": "error"
+        },
+        {
+          "issue": "vuejs__core-11589",
+          "call": 5,
+          "path": "packages/reactivity/src/dep.ts",
+          "start": 230,
+          "requestedEnd": 345,
+          "lastLine": 344,
+          "outcome": "error"
+        },
+        {
+          "issue": "vuejs__core-11739",
+          "call": 6,
+          "path": "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "start": 1,
+          "requestedEnd": 110,
+          "lastLine": 92,
+          "outcome": "error"
+        },
+        {
+          "issue": "vuejs__core-11739",
+          "call": 6,
+          "path": "packages/server-renderer/src/helpers/ssrRenderAttrs.ts",
+          "start": 20,
+          "requestedEnd": 105,
+          "lastLine": 97,
+          "outcome": "error"
+        }
+      ]
+    },
+    "bounded": {
+      "calls": 37,
+      "topLevelErrors": 1,
+      "selections": {
+        "delivered": 39,
+        "already_delivered": 8,
+        "error": 1
+      },
+      "directRangeOutcomes": [
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 3,
+          "path": "src/Set.js",
+          "start": 190,
+          "requestedEnd": 300,
+          "lastLine": 236,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 3,
+          "path": "src/OrderedSet.js",
+          "start": 1,
+          "requestedEnd": 100,
+          "lastLine": 63,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "immutable-js__immutable-js-2005",
+          "call": 5,
+          "path": "src/Set.js",
+          "start": 190,
+          "requestedEnd": 250,
+          "lastLine": 236,
+          "outcome": "already_delivered"
+        },
+        {
+          "issue": "preactjs__preact-3345",
+          "call": 3,
+          "path": "hooks/src/index.js",
+          "start": 320,
+          "requestedEnd": 390,
+          "lastLine": 380,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "preactjs__preact-3345",
+          "call": 3,
+          "path": "src/diff/catch-error.js",
+          "start": 1,
+          "requestedEnd": 65,
+          "lastLine": 39,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "preactjs__preact-4245",
+          "call": 4,
+          "path": "src/create-element.js",
+          "start": 1,
+          "requestedEnd": 130,
+          "lastLine": 102,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "preactjs__preact-4245",
+          "call": 5,
+          "path": "src/create-element.js",
+          "start": 1,
+          "requestedEnd": 110,
+          "lastLine": 102,
+          "outcome": "already_delivered"
+        },
+        {
+          "issue": "vuejs__core-11589",
+          "call": 5,
+          "path": "packages/reactivity/src/dep.ts",
+          "start": 230,
+          "requestedEnd": 345,
+          "lastLine": 344,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "vuejs__core-11739",
+          "call": 6,
+          "path": "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "start": 1,
+          "requestedEnd": 110,
+          "lastLine": 92,
+          "outcome": "delivered"
+        },
+        {
+          "issue": "vuejs__core-11739",
+          "call": 6,
+          "path": "packages/server-renderer/src/helpers/ssrRenderAttrs.ts",
+          "start": 20,
+          "requestedEnd": 105,
+          "lastLine": 97,
+          "outcome": "delivered"
+        }
+      ]
+    },
+    "method": "The same 37 recorded MCP requests in order on each of the seven snapshots. Separate task IDs and scratch copies of indexes. For the bounded variant only, reduce endLine to the current last line on valid direct file selections exceeding EOF. Returned bytes checked for each corrected span, including text present in earlier results. No new model decisions or end-to-end performance estimates."
+  },
+  "scopeProbe": {
+    "issue": "vuejs__core-11739",
+    "method": "Preserve the first five P0 requests. Replace the sixth in fresh sessions with one alternative per trial. Check the entire result for hydration.ts, including nested targets. The evidenceScope parameter is rejected with search and allowed with discover.",
+    "originalFifthRequest": {
+      "action": "search",
+      "queries": [
+        "ssrTransformFallthroughAttrs",
+        "ssrRenderAttrs",
+        "normalizeStyle"
+      ],
+      "scope": "packages/compiler-ssr/src/transforms",
+      "maxTokens": 3500
+    },
+    "variants": [
+      {
+        "request": {
+          "action": "search",
+          "queries": [
+            "ssrTransformFallthroughAttrs",
+            "ssrRenderAttrs",
+            "normalizeStyle"
+          ],
+          "maxTokens": 3500
+        },
+        "success": true,
+        "targetCount": 12,
+        "returnedFiles": [
+          "packages/compiler-core/src/runtimeHelpers.ts",
+          "packages/compiler-dom/src/transforms/stringifyStatic.ts",
+          "packages/compiler-ssr/__tests__/ssrComponent.spec.ts",
+          "packages/compiler-ssr/__tests__/ssrElement.spec.ts"
+        ],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "search",
+          "queries": [
+            "ssrTransformFallthroughAttrs",
+            "ssrRenderAttrs",
+            "normalizeStyle"
+          ],
+          "maxTokens": 3500,
+          "evidenceScope": "implementation"
+        },
+        "success": false,
+        "targetCount": 0,
+        "returnedFiles": [],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "inspect",
+          "query": "ssrTransformFallthroughAttrs ssrRenderAttrs normalizeStyle",
+          "maxTokens": 3500
+        },
+        "success": true,
+        "targetCount": 4,
+        "returnedFiles": [
+          "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformElement.ts",
+          "packages/server-renderer/src/helpers/ssrRenderAttrs.ts"
+        ],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "inspect",
+          "query": "SSR CSS v-bind child component inline style merge hydration ssrRenderStyle",
+          "maxTokens": 3500
+        },
+        "success": true,
+        "targetCount": 4,
+        "returnedFiles": [
+          "packages/compiler-core/src/transform.ts",
+          "packages/compiler-core/src/transforms/transformElement.ts",
+          "packages/compiler-ssr/src/transforms/ssrInjectCssVars.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformComponent.ts"
+        ],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "discover",
+          "queries": [
+            "ssrTransformFallthroughAttrs",
+            "ssrRenderAttrs",
+            "normalizeStyle"
+          ],
+          "maxTokens": 3500
+        },
+        "success": true,
+        "targetCount": 33,
+        "returnedFiles": [
+          "packages/compiler-core/src/runtimeHelpers.ts",
+          "packages/compiler-dom/src/transforms/stringifyStatic.ts",
+          "packages/compiler-sfc/src/style/cssVars.ts",
+          "packages/compiler-ssr/src/index.ts",
+          "packages/compiler-ssr/src/runtimeHelpers.ts",
+          "packages/compiler-ssr/src/ssrCodegenTransform.ts",
+          "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformComponent.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformElement.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformSlotOutlet.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts",
+          "packages/server-renderer/__tests__/ssrDirectives.spec.ts",
+          "packages/server-renderer/__tests__/ssrScopeId.spec.ts",
+          "packages/server-renderer/src/helpers/ssrRenderAttrs.ts",
+          "packages/shared/src/normalizeProp.ts"
+        ],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "discover",
+          "queries": [
+            "ssrTransformFallthroughAttrs",
+            "ssrRenderAttrs",
+            "normalizeStyle"
+          ],
+          "maxTokens": 3500,
+          "evidenceScope": "implementation"
+        },
+        "success": true,
+        "targetCount": 30,
+        "returnedFiles": [
+          "packages/compiler-core/src/runtimeHelpers.ts",
+          "packages/compiler-dom/src/transforms/stringifyStatic.ts",
+          "packages/compiler-sfc/src/style/cssVars.ts",
+          "packages/compiler-ssr/src/index.ts",
+          "packages/compiler-ssr/src/runtimeHelpers.ts",
+          "packages/compiler-ssr/src/ssrCodegenTransform.ts",
+          "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformComponent.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformElement.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformSlotOutlet.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformTransitionGroup.ts",
+          "packages/server-renderer/src/helpers/ssrRenderAttrs.ts",
+          "packages/server-renderer/src/render.ts",
+          "packages/shared/src/normalizeProp.ts"
+        ],
+        "containsHydrationPath": false
+      },
+      {
+        "request": {
+          "action": "discover",
+          "maxTokens": 3500,
+          "evidenceScope": "implementation",
+          "query": "ssrTransformFallthroughAttrs ssrRenderAttrs normalizeStyle"
+        },
+        "success": true,
+        "targetCount": 4,
+        "returnedFiles": [
+          "packages/compiler-ssr/src/transforms/ssrInjectFallthroughAttrs.ts",
+          "packages/compiler-ssr/src/transforms/ssrTransformElement.ts",
+          "packages/server-renderer/src/helpers/ssrRenderAttrs.ts",
+          "packages/shared/src/normalizeProp.ts"
+        ],
+        "containsHydrationPath": false
+      }
+    ]
+  }
+}

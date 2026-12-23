@@ -2,11 +2,18 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { LocalEmbeddingStorage } from '../../local/embeddingStorage';
-import { LocalEmbeddingProvider, LocalEmbeddingConfig } from '../../local/localEmbeddingProvider';
+import { LocalEmbeddingStorage, type EmbeddingChunk } from '../../local/embeddingStorage';
+import {
+  getDefaultLocalProvider,
+  LocalEmbeddingProvider,
+  type LocalEmbeddingConfig,
+} from '../../local/localEmbeddingProvider';
+import { matchesQualityProfile } from '../../local/localHybridRetrieval';
+import { getLocalRetrievalProfile } from '../../local/localRetrievalProfile';
 import { ProjectIdentifier, normalizePathForId } from '../../local/projectIdentifier';
 import { discoverIndexableProjectFiles } from '../embeddings/indexableFiles';
 import { EMBEDDING_CHUNK_LAYOUT_VERSION } from '../../local/embeddingDefaults';
+import { isImplementationPath } from './discoveryScope';
 
 export interface ReadyIndexMatch {
   file: string;
@@ -26,6 +33,7 @@ export interface ReadyIndexRequest {
   query: string;
   scopeFiles: string[];
   scope?: string;
+  evidenceScope?: 'all' | 'implementation';
   maxResults: number;
 }
 const posix = (s: string) => s.replace(/\\/g, '/');
@@ -36,6 +44,48 @@ const fail = (status: 'unavailable' | 'stale', reason: string): ReadyIndexResult
   reason,
   matches: [],
 });
+
+function readyEncoder(chunks: EmbeddingChunk[]) {
+  const profile = getLocalRetrievalProfile();
+  if (profile) {
+    if (
+      chunks.some(
+        chunk =>
+          chunk.metadata.embeddingFormat !== profile.quantization ||
+          !matchesQualityProfile(chunk, profile)
+      )
+    )
+      throw new Error('Index embeddings do not match the active Qwen profile');
+    // Use the shared offline worker and its query instruction, never the document encoder.
+    const provider = getDefaultLocalProvider();
+    if (!provider.generateQueryEmbedding || provider.getCacheIdentity() !== profile.identity)
+      throw new Error('The active encoder does not match the Qwen index');
+    return {
+      dimensions: profile.dimensions,
+      encode: provider.generateQueryEmbedding.bind(provider),
+    };
+  }
+
+  const models = new Set(chunks.map(chunk => chunk.metadata.embeddingProvider));
+  const supported: LocalEmbeddingConfig['model'][] = [
+    'all-MiniLM-L6-v2',
+    'all-mpnet-base-v2',
+    'multilingual-e5-large',
+    'advanced-neural-dense',
+  ];
+  const model = chunks[0].metadata.embeddingProvider as LocalEmbeddingConfig['model'];
+  if (models.size !== 1 || !model || !supported.includes(model))
+    throw new Error('The index does not identify one supported local model');
+  let provider = providers.get(model);
+  if (!provider) {
+    provider = new LocalEmbeddingProvider({ model, localFilesOnly: true });
+    providers.set(model, provider);
+  }
+  const dimensions = provider.getModelInfo().dimensions;
+  if (chunks.some(chunk => chunk.metadata.embeddingDimensions !== dimensions))
+    throw new Error('Index embeddings do not match the local model dimensions');
+  return { dimensions, encode: provider.generateEmbedding.bind(provider) };
+}
 
 export async function queryReadyIndex(args: ReadyIndexRequest): Promise<ReadyIndexResult> {
   return (await queryReadyIndexBatch({ ...args, queries: [args.query] }))[0];
@@ -51,6 +101,8 @@ export async function queryReadyIndexBatch(
 async function queryReadyIndexBatchInternal(
   args: Omit<ReadyIndexRequest, 'query'> & { queries: string[] }
 ): Promise<ReadyIndexResult | ReadyIndexResult[]> {
+  if (process.env.USE_LOCAL_EMBEDDINGS === 'false')
+    return fail('unavailable', 'Local embeddings are disabled');
   const storage = new LocalEmbeddingStorage(undefined, undefined, { readOnly: true });
   try {
     const root = await fs.realpath(path.resolve(args.projectPath));
@@ -61,26 +113,11 @@ async function queryReadyIndexBatchInternal(
       return fail('unavailable', 'No index for this exact project path');
     const chunks = await storage.getProjectEmbeddings(project.id);
     if (!chunks.length) return fail('unavailable', 'The project index contains no embeddings');
-    const models = new Set(chunks.map(chunk => chunk.metadata.embeddingProvider));
-    const supported: LocalEmbeddingConfig['model'][] = [
-      'all-MiniLM-L6-v2',
-      'all-mpnet-base-v2',
-      'multilingual-e5-large',
-      'advanced-neural-dense',
-    ];
-    if (models.size !== 1 || !supported.includes([...models][0] as LocalEmbeddingConfig['model']))
-      return fail('unavailable', 'The index does not identify one supported local model');
-    const model = [...models][0] as LocalEmbeddingConfig['model'];
-    let provider = providers.get(model!);
-    if (!provider) {
-      provider = new LocalEmbeddingProvider({ model, localFilesOnly: true });
-      providers.set(model!, provider);
-    }
-    const dimensions = provider.getModelInfo().dimensions;
-    if (chunks.some(chunk => chunk.metadata.embeddingDimensions !== dimensions))
-      return fail('unavailable', 'Index embeddings do not match the local model dimensions');
-
-    const allowed = new Set(args.scopeFiles.map(posix));
+    const allowed = new Set(
+      args.scopeFiles
+        .map(posix)
+        .filter(file => args.evidenceScope !== 'implementation' || isImplementationPath(file))
+    );
     const records = await storage.listProjectFiles(project.id);
     const byPath = new Map(records.map(record => [posix(record.path), record]));
     const byId = new Map(records.map(record => [record.id, record]));
@@ -90,6 +127,7 @@ async function queryReadyIndexBatchInternal(
       return fail('unavailable', 'Search scope leaves the project');
     for (const record of records) {
       const file = posix(record.path);
+      if (args.evidenceScope === 'implementation' && !isImplementationPath(file)) continue;
       if (scope && file !== scope && !file.startsWith(scope + '/')) continue;
       const relative = path.relative(root, path.resolve(root, file));
       if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
@@ -170,10 +208,13 @@ async function queryReadyIndexBatchInternal(
       sourceHashes.set(file, current);
     }
     if (!sourceHashes.size) return args.queries.map(() => ({ status: 'ready', matches: [] }));
+    const eligible = chunks.filter(chunk => sourceHashes.has(posix(chunk.filePath)));
+    if (!eligible.length) return args.queries.map(() => ({ status: 'ready', matches: [] }));
+    const { dimensions, encode } = readyEncoder(eligible);
     const results: ReadyIndexResult[] = [];
     for (const query of args.queries) {
       try {
-        const queryEmbedding = (await provider.generateEmbedding(query)).embedding;
+        const queryEmbedding = (await encode(query)).embedding;
         if (
           queryEmbedding.length !== dimensions ||
           queryEmbedding.some(value => !Number.isFinite(value))
@@ -181,14 +222,13 @@ async function queryReadyIndexBatchInternal(
           results.push(fail('unavailable', 'The local query embedding is invalid'));
           continue;
         }
-        // Reuse the already loaded matrix, then filter scope so outside chunks
-        // cannot crowd scoped matches out of the ranked pool.
+        // Reuse the verified in-scope matrix for the entire batch.
         const similar = await storage.searchSimilarEmbeddings(
           project.id,
           queryEmbedding,
-          chunks.length,
+          eligible.length,
           0,
-          chunks
+          eligible
         );
         const matches: ReadyIndexMatch[] = [];
         const seenRanges = new Set<string>();

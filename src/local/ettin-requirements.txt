@@ -1,0 +1,6 @@
+# Optional local evidence reranker, tested with Python 3.12.
+torch==2.12.1
+transformers==5.3.0
+sentence-transformers==6.3.0
+numpy==1.26.4
+safetensors==0.7.0

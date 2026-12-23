@@ -465,6 +465,7 @@ const requestedServer = args.includes('--server') || args.includes('-s');
 const commands = [
   'context',
   'explore',
+  'graph',
   'hints',
   'summary',
   'manifest',
@@ -641,7 +642,7 @@ function showHelp(options: { expanded?: boolean } = {}): void {
   console.log('Commands:');
   console.log('  context                Semantic code compaction and context generation');
   console.log(
-    '  explore                Agent-directed search, source reads, and relationship expansion'
+    '  graph                  Build, sync or inspect a local code graph without embeddings\n  explore                Agent-directed search, source reads, and relationship expansion'
   );
   console.log('  hints                  Project structure analysis and navigation hints');
   console.log('  summary                Individual file analysis and symbol extraction');
@@ -744,12 +745,33 @@ function showCommandHelp(command: string): void {
   ];
 
   const blocks: Record<string, string[]> = {
+    graph: [
+      'ambiance graph <build|sync|status> --project-path <root> --json',
+      'Local JS/TS graph under AMBIANCE_HOME. Run graph sync after edits.',
+      'Use explore discover --mode auto to route a query. Graph mode supports --graph-backend index with a ready CLI index.',
+    ],
     explore: [
-      'ambiance explore <discover|search|read|follow|status>',
+      'ambiance explore discover --mode auto --query "where are pending jobs queued?" --json',
+      'ambiance explore inspect --mode graph --query queueJob --json',
+      'ambiance explore graph --relation dependencies --symbol queueJob --json',
+      'ambiance explore graph --relation callers --symbol queueJob --depth 1 --json',
+      'ambiance explore <evidence|discover|search|read|follow|status|inventory|prepare-edit>',
       'Agent-directed source exploration. Discover ranks issue words; search is literal.',
       '  discover "cancel upload retry"      Rank lexical candidates (default mode)',
+      '  evidence "roof warranty" --scope reports   Ranked excerpts with headings and table labels',
+      '  evidence "file size limit" --reranker ettin    Local BM25 + Ettin (requires local setup)',
+      '  evidence --reranker bm25 "roof warranty"       Skip neural ranking',
+      '  read --ref <excerpt-ref>           Expand its section or symbol',
+      '  read --ref <excerpt-ref> --start-line 40 --end-line 48    Narrow within that parent',
+      '  follow --ref <excerpt-ref> --relation definition --query MAX_FILE_BYTES',
+      '  discover "cancel upload retry" --evidence-scope implementation',
       '  discover --queries \'["cancel upload","retry handler"]\' --mode hybrid',
       '  search "literal identifier/path"   Return compact source targets and sessionId',
+      '  inventory --scope src --query upload --offset 0    List matching relative paths',
+      '  prepare-edit --edits \'[{"filePath":"src/a.ts","startLine":2,"endLine":4}]\'',
+      '  Each edit takes a unique old string or line range, optional new and expectedHash.',
+      '  Source reads preserve line endings. Previews match LF or CRLF to the file. Mixed files require exact text.',
+      '  Review the exact replacements before applying them in your editor. No files are written.',
       '  read --ref <returned-ref>          Read a discovered target in another process',
       '  read --selections \'[{"ref":"<first-ref>"},{"ref":"<second-ref>"}]\'',
       '  read --session-id <id> --target-ids <id,...>   Return only selected complete source ranges',
@@ -758,6 +780,9 @@ function showCommandHelp(command: string): void {
       '  follow --ref <returned-ref> --relation <dependencies|references|routes>',
       '  status --session-id <id>          Check known targets and stale source revisions',
       'Options: --query, --queries (JSON array), --mode (lexical|hybrid),',
+      '         --scope <relative path>, --evidence-scope (all|implementation),',
+      '         --harness-id <task> [--harness-mode fixed|range|adaptive|assist],',
+      '         assist adds a compact inventory and unique lines within the fixed budget.',
       '         --ref, --selections (JSON array), --max-targets (1-50), --max-tokens (256-16000),',
       '         --start-line/--end-line for an explicit partial source read.',
       'Use --json --project-path <root>. Reuse sessionId; search/follow return new targets',
@@ -1129,13 +1154,55 @@ async function executeToolCommand(
     let result: unknown;
 
     switch (command) {
+      case 'graph': {
+        const root = fs.realpathSync.native(
+          path.resolve(globalOptions.projectPath || process.cwd())
+        );
+        if (toolArgs[0] === 'prepare')
+          throw Error('Use the CLI embeddings create command and --mode graph --graph-backend index.');
+        if (toolArgs.length !== 1 || !['build', 'sync', 'status'].includes(toolArgs[0]))
+          throw Error('Use graph build, sync or status with optional --project-path and --json');
+        result =
+          toolArgs[0] === 'status'
+            ? await (
+                await import('./runtime/graph/query')
+              ).graphQuery({ projectPath: root, action: 'graphStatus' })
+            : await (
+                await import('./runtime/graph/store')
+              ).manage(root, toolArgs[0] as 'build' | 'sync');
+        break;
+      }
       case 'explore': {
+        if (toolArgs[0] === 'stream') {
+          if (
+            !isJsonMode(globalOptions) ||
+            toolArgs.length !== 1 ||
+            globalOptions.copy ||
+            globalOptions.output
+          )
+            throw Error('Use explore stream --json with optional --project-path');
+          return (await import('./runtime/context/exploreStream')).exploreStream(
+            globalOptions.projectPath || process.cwd()
+          );
+        }
         const { handleExplore } = await import('./runtime/context/explore');
         const allowed = [
+          'depth',
+          'graphBackend',
+          'toSymbol',
+          'toRef',
+          'maxLines',
+          'queryMode',
+          'harnessId',
+          'harnessMode',
+          'offset',
+          'edits',
           'sessionId',
           'query',
           'queries',
           'mode',
+          'reranker',
+          'evidenceScope',
           'ref',
           'selections',
           'scope',
@@ -1150,7 +1217,7 @@ async function executeToolCommand(
         ];
         const positional = extractPositionalArgs(toolArgs, allowed);
         const parsed = parseToolSpecificArgs(toolArgs, allowed);
-        for (const key of ['queries', 'selections']) {
+        for (const key of ['queries', 'selections', 'edits']) {
           if (parsed[key] !== undefined) {
             if (typeof parsed[key] !== 'string') throw new Error(`--${key} requires a JSON array`);
             try {
@@ -1166,11 +1233,22 @@ async function executeToolCommand(
             .split(',')
             .map(s => s.trim())
             .filter(Boolean);
+        const action = positional[0] || 'search';
+        // Graph requests never open the embedding database to infer a root.
+        const graphRequest =
+          action === 'inventory' || action === 'prepareEdit' || action === 'prepare-edit' ||
+          parsed.mode === 'graph' || parsed.mode === 'auto' ||
+          action === 'graph' ||
+          action === 'graphStatus' ||
+          (process.env.AMBIANCE_GRAPH === 'auto' &&
+            !parsed.mode &&
+            ['inspect', 'discover'].includes(action));
         result = await handleExplore({
           ...parsed,
-          action: positional[0] || 'search',
+          action: action === 'prepare-edit' ? 'prepareEdit' : action,
           query: parsed.query ?? positional[1],
-          projectPath: globalOptions.projectPath || (await detectProjectPath()),
+          projectPath:
+            globalOptions.projectPath || (graphRequest ? process.cwd() : await detectProjectPath()),
         } as any);
         break;
       }
@@ -2438,6 +2516,7 @@ function parseToolSpecificArgs(args: string[], allowedKeys: string[]): ToolArgMa
               .filter(s => s.length > 0);
           }
           // Try to parse as number or boolean
+          else if (matchedKey === 'harnessId') parsed[matchedKey] = value;
           else if (value === 'true') parsed[matchedKey] = true;
           else if (value === 'false') parsed[matchedKey] = false;
           else if (!Number.isNaN(Number(value))) parsed[matchedKey] = Number(value);
@@ -2606,6 +2685,8 @@ async function main() {
 // Run main function
 main()
   .finally(async () => {
+
+    if (!require.cache[require.resolve('./local/localEmbeddingProvider')]) return;
     const { disposeDefaultProvider } = await import('./local/localEmbeddingProvider');
     await disposeDefaultProvider();
   })

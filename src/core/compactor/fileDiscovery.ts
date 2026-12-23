@@ -92,10 +92,15 @@ const LANGUAGE_MAP: Record<string, SupportedLanguage> = {
   '.yml': 'json',
 };
 
+const documentPath = /\.(?:mdx?|txt|rst|csv|tsv|html?)$/i;
+
 export class FileDiscovery {
+  truncated = false;
+  private readonly graph: boolean;
   private basePath: string;
   private maxFileSize: number;
   private supportedExtensions: string[];
+  private readonly includeDocuments: boolean;
   private readonly hardExcludedSegments = new Set<string>([
     'node_modules',
     'venv',
@@ -123,12 +128,18 @@ export class FileDiscovery {
     options: {
       maxFileSize?: number;
       supportedExtensions?: string[];
+      graph?: boolean;
+      includeDocuments?: boolean;
     } = {}
   ) {
     // Normalize the base path to ensure it's absolute and properly formatted
     this.basePath = path.resolve(basePath);
+    this.graph = !!options.graph;
     this.maxFileSize = options.maxFileSize || 100000; // 100KB default
     this.supportedExtensions = options.supportedExtensions || Object.keys(LANGUAGE_MAP);
+    this.includeDocuments = options.includeDocuments === true;
+    if (this.includeDocuments)
+      this.supportedExtensions = [...this.supportedExtensions, '.txt', '.rst', '.csv', '.tsv'];
   }
 
   /**
@@ -176,6 +187,7 @@ export class FileDiscovery {
       '**/Cargo.toml',
       '**/go.mod',
     ];
+    if (this.includeDocuments) patterns.push('**/*.{txt,rst,csv,tsv}');
 
     const ignorePatterns = [
       // Standard ignore patterns
@@ -504,15 +516,18 @@ export class FileDiscovery {
         throw error;
       }
 
-      const filePaths = await runGlobby(patterns, {
+      const filePaths = await runGlobby(this.graph ? ['**/*.{ts,tsx,js,jsx,mjs,cjs}'] : patterns, {
         cwd: this.basePath,
         ignore: ignorePatterns,
         gitignore: true,
-        ignoreFiles: ['.gitignore', '.cursorignore', '.vscodeignore', '.ambianceignore'],
+        ignoreFiles: this.graph
+          ? ['**/.gitignore', '**/.cursorignore', '**/.ambianceignore', '**/.vscodeignore']
+          : ['.gitignore', '.cursorignore', '.vscodeignore', '.ambianceignore'],
         absolute: false,
         onlyFiles: true,
         followSymbolicLinks: false,
-        suppressErrors: true,
+        suppressErrors: !this.graph,
+        ...(this.graph ? { expandDirectories: false } : {}),
       });
 
       const initiallyHardExcluded = filePaths.filter(filePath =>
@@ -528,6 +543,7 @@ export class FileDiscovery {
 
       // Safety check: cap huge scans instead of hard-failing on valid large repositories.
       const maxCandidateFiles = 10000;
+      this.truncated = candidateFilePaths.length > maxCandidateFiles;
       const filePathsToProcess =
         candidateFilePaths.length > maxCandidateFiles
           ? candidateFilePaths.slice(0, maxCandidateFiles)
@@ -561,7 +577,8 @@ export class FileDiscovery {
           const fileStats = await stat(absPath);
 
           // Skip files that are too large
-          if (fileStats.size > this.maxFileSize) {
+          const document = this.includeDocuments && documentPath.test(absPath);
+          if (fileStats.size > (document ? 2_000_000 : this.maxFileSize)) {
             sizeFilteredCount++;
             continue;
           }
@@ -626,7 +643,12 @@ export class FileDiscovery {
       logger.info('Language distribution', { languageStats });
 
       // Verifier #3: Source preference over build artifacts
-      const preferredFiles = this.preferSourceOverBuild(fileInfos);
+      const preferredFiles = this.includeDocuments
+        ? [
+            ...this.preferSourceOverBuild(fileInfos.filter(f => !documentPath.test(f.ext))),
+            ...fileInfos.filter(f => documentPath.test(f.ext)),
+          ]
+        : this.preferSourceOverBuild(fileInfos);
 
       logger.info('Source preference applied', {
         originalCount: fileInfos.length,

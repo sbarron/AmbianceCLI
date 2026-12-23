@@ -16,7 +16,8 @@ const words = (text: string) =>
       .match(/[a-z0-9]+/g) || []
   ).filter(word => !stop.has(word));
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const key = (chunk: EmbeddingChunk) =>
+type LexicalChunk = Pick<EmbeddingChunk, 'id' | 'filePath' | 'chunkIndex' | 'content'>;
+const key = (chunk: LexicalChunk) =>
   `${chunk.filePath.replace(/\\/g, '/')}\0${String(chunk.chunkIndex).padStart(10, '0')}`;
 
 /** Holds terms/postings and IDs, without retaining duplicate source or vector objects. */
@@ -26,7 +27,7 @@ export class CodeLexicalIndex {
   private keys = new Map<string, string>();
   private average: number;
 
-  constructor(chunks: EmbeddingChunk[]) {
+  constructor(chunks: LexicalChunk[]) {
     for (const chunk of chunks) {
       const terms = words(chunk.filePath + '\n' + chunk.content);
       this.lengths.set(chunk.id, terms.length);
@@ -64,6 +65,25 @@ export class CodeLexicalIndex {
 
 const cache = new Map<string, CodeLexicalIndex>();
 
+/** Provider identity includes the encoder revision, input recipe and codec settings. */
+export function matchesQualityProfile(
+  chunk: EmbeddingChunk,
+  profile: NonNullable<ReturnType<typeof getLocalRetrievalProfile>>
+): boolean {
+  const value = chunk.embedding;
+  return (
+    chunk.metadata.embeddingProvider === profile.provider &&
+    chunk.metadata.embeddingDimensions === profile.dimensions &&
+    isTurboQuantized(value) &&
+    value.dimensions === profile.dimensions &&
+    value.bits === 4 &&
+    value.rotationSeed === profile.rotationSeed &&
+    value.data.length === profile.dimensions / 2 &&
+    Number.isFinite(value.norm) &&
+    value.norm > 0
+  );
+}
+
 export async function retrieveLocalHybrid(
   storage: LocalEmbeddingStorage,
   projectId: string,
@@ -74,19 +94,10 @@ export async function retrieveLocalHybrid(
   const profile = getLocalRetrievalProfile();
   if (!profile) throw new Error('Hybrid quality retrieval requires the qwen3 profile.');
   const all = (await storage.getProjectEmbeddings(projectId)).filter(eligible);
-  for (const chunk of all) {
-    const value = chunk.embedding;
-    if (
-      chunk.metadata.embeddingProvider !== profile.provider ||
-      !isTurboQuantized(value) ||
-      value.dimensions !== 512 ||
-      value.bits !== 4 ||
-      value.rotationSeed !== 42
-    ) {
-      throw new Error(
-        'The local quality index contains incompatible vectors. Rebuild this profile index.'
-      );
-    }
+  if (!all.every(chunk => matchesQualityProfile(chunk, profile))) {
+    throw new Error(
+      'The local quality index contains incompatible vectors. Rebuild this profile index.'
+    );
   }
   const lookup = new Map(all.map(chunk => [chunk.id, chunk]));
   const signature = crypto

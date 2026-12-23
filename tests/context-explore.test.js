@@ -84,6 +84,73 @@ export class Client {
     fs.rmSync(root, { recursive: true, force: true });
     fs.rmSync(home, { recursive: true, force: true });
   });
+  test('reuses the same reference after the CLI is killed during its session commit', async () => {
+    const found = await run({ action: 'search', query: 'client.createRun' });
+    const ref = found.targets[0].ref;
+    // A TEMP trigger fires inside the actual SQLite UPDATE, before its implicit commit.
+    const hook = path.join(home, 'interrupt-commit.cjs');
+    fs.writeFileSync(
+      hook,
+      `
+      const Database = require(${JSON.stringify(require.resolve('better-sqlite3'))});
+      const prepare = Database.prototype.prepare;
+      Database.prototype.prepare = function(sql, ...args) {
+        if (sql.startsWith('UPDATE sessions ')) {
+          this.function('interrupt_commit', () => {
+            require('node:fs').writeSync(2, 'killing writer inside UPDATE');
+            process.kill(process.pid, 'SIGKILL');
+          });
+          this.exec('CREATE TEMP TRIGGER crash AFTER UPDATE ON sessions BEGIN SELECT interrupt_commit(); END');
+        }
+        return prepare.call(this, sql, ...args);
+      };
+    `
+    );
+    const readArgs = [
+      path.resolve(__dirname, '../dist/src/cli.js'),
+      'explore',
+      'read',
+      '--ref',
+      ref,
+      '--project-path',
+      root,
+      '--json',
+    ];
+    const options = { env: process.env, encoding: 'utf8', timeout: 10000 };
+    const dead = spawnSync(process.execPath, ['--require', hook, ...readArgs], options);
+    expect(dead.error).toBeUndefined();
+    expect(dead.stderr).toContain('killing writer inside UPDATE');
+    expect(dead.status).not.toBe(0);
+    const status = () => run({ action: 'status', sessionId: found.sessionId });
+    expect((await status()).state.returnedSourceTargets).toBe(0);
+    const retry = spawnSync(process.execPath, readArgs, options);
+    expect(retry.status).toBe(0);
+    expect(JSON.parse(retry.stdout).evidence[0].content).toContain('client.createRun');
+    expect((await status()).state.returnedSourceTargets).toBe(1);
+    expect(fs.readdirSync(path.join(home, 'exploration'))).toEqual(['sessions.sqlite']);
+  });
+
+  test('imports a legacy session with an abandoned marker and rejects conflicting updates', async () => {
+    const { loadExplorationSession } = require('../dist/src/runtime/context/explorationSession');
+    const id = require('node:crypto').randomUUID();
+    const dir = path.join(home, 'exploration');
+    fs.mkdirSync(dir);
+    // Match the runtime's canonical casing even when Windows TEMP uses a different spelling.
+    const previous = {
+      version: 1,
+      project: await fs.promises.realpath(root),
+      targets: {},
+      returned: {},
+    };
+    fs.writeFileSync(path.join(dir, id + '.json'), JSON.stringify(previous));
+    fs.writeFileSync(path.join(dir, id + '.json.lock'), '');
+    const found = await run({ action: 'search', query: 'client.createRun', sessionId: id });
+    const stale = await loadExplorationSession(dir, id, true);
+    await run({ action: 'read', ref: found.targets[0].ref });
+    expect(() => stale.save(JSON.stringify(previous))).toThrow(/session changed/);
+    expect((await run({ action: 'status', sessionId: id })).state.returnedSourceTargets).toBe(1);
+  });
+
   test('search is compact, state persists, and read preserves the entire function beyond a prefix', async () => {
     const found = await run({ action: 'search', query: 'client.createRun' });
     expect(found.evidence).toEqual([]);
@@ -304,6 +371,71 @@ export class Client {
     const retried = await run({ action: 'read', ref: result.deferred[0].ref });
     expect(retried.evidence[0].completeSymbol).toBe(true);
   });
+  test('implementation discovery filters before ranking and keeps later reads unrestricted', async () => {
+    const body = 'export function needleWidget() { return 42; }\n';
+    for (const name of [
+      'src/widget.ts',
+      'src/widget.spec.ts',
+      'src/fixtures/widget.ts',
+      'src/__tests__/widget.ts',
+      'src/widget.d.ts',
+      'other/widget.ts',
+    ])
+      write(name, body);
+    const args = { action: 'discover', scope: 'src', query: 'needleWidget' };
+    const broad = await run(args);
+    const test = broad.targets.find(t => t.file === 'src/widget.spec.ts');
+    expect(test).toBeDefined();
+    const narrow = await run({
+      ...args,
+      sessionId: broad.sessionId,
+      evidenceScope: 'implementation',
+    });
+    expect(narrow.metadata.evidenceScope).toBe('implementation');
+    expect(narrow.known.map(t => t.file)).toEqual(['src/widget.ts']);
+    expect(narrow.targets).toHaveLength(0);
+    const read = await run({ action: 'read', ref: test.ref });
+    expect(read.evidence[0].file).toBe('src/widget.spec.ts');
+    const fallback = await run({ ...args, mode: 'hybrid', evidenceScope: 'implementation' });
+    expect(fallback.effectiveMode).toBe('lexical');
+    expect(fallback.targets.map(t => t.file)).toEqual(['src/widget.ts']);
+  });
+
+  test('implementation scope works from the CLI and rejects invalid scopes and actions', async () => {
+    write('src/marker.ts', 'export function rareMarker() {}');
+    write('src/marker.test.ts', 'export function rareMarker() {}');
+    const child = spawnSync(
+      process.execPath,
+      [
+        'dist/src/cli.js',
+        'explore',
+        'discover',
+        'rareMarker',
+        '--json',
+        '--project-path',
+        root,
+        '--evidence-scope',
+        'implementation',
+      ],
+      {
+        cwd: path.resolve(__dirname, '..'),
+        env: { ...process.env, AMBIANCE_HOME: home },
+        encoding: 'utf8',
+      }
+    );
+    if (child.status !== 0) throw Error(child.stderr || child.stdout || String(child.error));
+    expect(child.status).toBe(0);
+    const result = JSON.parse(child.stdout);
+    expect(result.metadata.evidenceScope).toBe('implementation');
+    expect(result.targets.map(t => t.file)).toEqual(['src/marker.ts']);
+    await expect(run({ action: 'discover', query: 'test', evidenceScope: 'bad' })).rejects.toThrow(
+      'Unknown evidence scope'
+    );
+    await expect(
+      run({ action: 'search', query: 'test', evidenceScope: 'implementation' })
+    ).rejects.toThrow('only applies to discover');
+  });
+
   test('hybrid discovery reports an unavailable ready index and falls back to lexical', async () => {
     const result = await run({ action: 'discover', query: 'createRun', mode: 'hybrid' });
     expect(result.effectiveMode).toBe('lexical');
